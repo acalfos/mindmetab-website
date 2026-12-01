@@ -15,9 +15,9 @@ The weekly automation takes the first unchecked topic, writes it, and checks it 
 - [x] Panic attack or heart problem? What to know
 - [x] Bipolar disorder vs. depression: why the difference matters
 - [x] What medication management visits are actually like
+- [x] PTSD after a car accident or medical event
 
 ## Up next
-- [ ] PTSD after a car accident or medical event
 - [ ] OCD is not just being neat: common types people don't recognize
 - [ ] Sleep and mental health: why insomnia is often the first sign
 - [ ] Switching psychiatric providers without a gap in medication
