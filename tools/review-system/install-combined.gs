@@ -569,7 +569,7 @@ function setup() {
   if (!s.DASHBOARD_ID) setSetting_('DASHBOARD_ID', SpreadsheetApp.create('Review System Dashboard (no patient info)').getId());
 
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('run').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('run').timeBased().everyMinutes(15).create();
   ScriptApp.newTrigger('weeklySummary').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).inTimezone('America/Los_Angeles').create();
   updateDashboard_(null);
   return 'Setup done';

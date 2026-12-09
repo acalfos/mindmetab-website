@@ -54,7 +54,7 @@ const ctx = {
   MimeType: { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' },
   ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, WeekDay: { MONDAY: 1 }, getOAuthToken: () => 'tok',
     getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/X/exec' }),
-    newTrigger: () => { const t = { timeBased: () => t, everyHours: () => t, onWeekDay: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
+    newTrigger: () => { const t = { timeBased: () => t, everyHours: () => t, everyMinutes: () => t, onWeekDay: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
   LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
   PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => props[k] = v, getProperty: k => props[k] || null, deleteProperty: k => delete props[k] }) },
   UrlFetchApp: { fetch },
