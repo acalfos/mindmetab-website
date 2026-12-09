@@ -6,143 +6,261 @@
 <style>
 :root{--green:#37725f;--gold:#f2b544;--page:#faf6ef;--mint:#eef6f2;--sand:#fdf3e1;--ink:#24302c;--body:#3d4a45;--muted:#6b7873;--line:#efe8dc;--red:#b4432f}
 *{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px}
-.wrap{max-width:720px;margin:0 auto;padding:24px 16px 48px}
-.top{text-align:center;padding:8px 0 18px}
-.top img{width:180px;height:auto}
-h1{font-family:Georgia,"Times New Roman",serif;font-weight:normal;color:var(--green);font-size:28px;margin:6px 0 4px;text-align:center}
-.sub{text-align:center;color:var(--muted);margin:0 0 20px}
-.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}
-.card h2{font-size:18px;margin:0 0 14px;color:var(--ink)}
-label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px;color:var(--body)}
-input[type=text],input[type=email],input[type=datetime-local]{width:100%;padding:12px 14px;border:1.5px solid #ddd6ca;border-radius:12px;font-size:16px;background:#fff;color:var(--ink)}
+body{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+header img{width:170px;height:auto}
+.who{font-size:13px;color:var(--muted)}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:normal;color:var(--green);font-size:28px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{border:1.5px solid var(--green);background:#fff;color:var(--green);border-radius:100px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:14px}
+.tab.on{background:var(--green);color:#fff}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px}
+.note{background:var(--sand);border-radius:14px;padding:12px 16px;font-size:14px;color:var(--body);margin-bottom:16px}
+.grid-head,.prow{display:grid;grid-template-columns:28px 1.1fr 1.6fr 1fr .8fr 40px;gap:10px;align-items:center}
+.grid-head{font-size:13px;font-weight:700;color:var(--muted);padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.prow{padding:6px 0}
+.num{color:var(--muted);font-size:13px;text-align:right}
+input{width:100%;padding:10px 12px;border:1.5px solid #ddd6ca;border-radius:10px;font-size:15px;background:#fff;color:var(--ink);font-family:inherit}
 input:focus{outline:none;border-color:var(--green)}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:560px){.row{grid-template-columns:1fr}}
-.choice{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-.choice label{margin:0;font-weight:500;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid #ddd6ca;border-radius:100px;cursor:pointer}
-.choice input{accent-color:var(--green)}
-.choice label:has(input:checked){border-color:var(--green);background:var(--mint)}
-.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
-button{border:0;border-radius:100px;padding:14px 26px;font-size:16px;font-weight:700;cursor:pointer;background:var(--gold);color:var(--ink);margin-top:18px}
-button.secondary{background:#fff;border:1.5px solid var(--green);color:var(--green);padding:8px 14px;font-size:13px;margin:0}
-button:disabled{opacity:.55;cursor:default}
+input.bad{border-color:var(--red);background:#fdf3f1}
+.rm{width:34px;height:34px;border-radius:50%;border:1.5px solid #e2d9cb;background:#fff;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
+.rm:hover{border-color:var(--red);color:var(--red)}
+.add{display:inline-flex;align-items:center;gap:8px;margin-top:10px;border:1.5px dashed var(--green);background:var(--mint);color:var(--green);border-radius:100px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:14px}
+.rowmsg{grid-column:2 / -1;font-size:13px;margin:-2px 0 4px}
+.rowmsg.ok{color:#2f6b55}.rowmsg.err{color:var(--red)}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+.primary{border:0;border-radius:100px;padding:14px 28px;font-size:16px;font-weight:700;cursor:pointer;background:var(--gold);color:var(--ink)}
+.primary:disabled{opacity:.55;cursor:default}
+.hint{font-size:13px;color:var(--muted)}
 .msg{margin-top:14px;padding:12px 14px;border-radius:12px;font-size:15px;display:none}
-.msg.ok{display:block;background:var(--mint);color:#24503f}
-.msg.err{display:block;background:#fbe9e5;color:var(--red)}
-.note{background:var(--sand);border-radius:14px;padding:14px 16px;font-size:14px;color:var(--body);margin-bottom:18px}
+.msg.ok{display:block;background:var(--mint);color:#24503f}.msg.err{display:block;background:#fbe9e5;color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.stat b{display:block;font-size:26px;color:var(--green);font-family:Georgia,serif;font-weight:normal}
+.stat span{font-size:13px;color:var(--muted)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{border:1.5px solid #ddd6ca;background:#fff;border-radius:100px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--body)}
+.chip.on{border-color:var(--green);background:var(--mint);color:var(--green);font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}
 td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
-.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;background:var(--mint);color:#24503f}
-.pill.wait{background:var(--sand);color:#7a5a12}
-.pill.off{background:#eee;color:#666}
-.drop{border:2px dashed #d8cfbf;border-radius:14px;padding:18px;text-align:center;color:var(--muted)}
-.links{text-align:center;font-size:14px}
-.links a{color:var(--green);font-weight:600}
+.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;background:var(--mint);color:#24503f;white-space:nowrap}
+.pill.sched{background:#e8eefb;color:#2d4a86}.pill.pend{background:var(--sand);color:#7a5a12}.pill.off{background:#eee;color:#666}
+.sm{border:1.5px solid var(--green);background:#fff;color:var(--green);border-radius:100px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px}
+.sm.red{border-color:#d9b3aa;color:var(--red)}
+.edit td{background:#fbfaf7}
+.edit input{padding:7px 9px;font-size:14px}
+.empty{color:var(--muted);text-align:center;padding:24px}
+@media(max-width:760px){
+ .grid-head{display:none}
+ .prow{grid-template-columns:1fr 1fr;background:#fbfaf7;border-radius:12px;padding:10px;margin-bottom:8px}
+ .num{display:none}.prow .email{grid-column:1 / -1}.rm{justify-self:end;grid-column:2}
+ .rowmsg{grid-column:1 / -1}
+ .stats{grid-template-columns:repeat(2,1fr)}
+ table,thead,tbody,tr,td{display:block}th{display:none}tr{border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><img src="https://mindmetab.com/images/logo.jpeg" alt="Mind &amp; Metabolism"></div>
-  <h1>Add a patient</h1>
-  <p class="sub">Enter a name and email. We'll handle the rest.</p>
+  <header>
+    <img src="https://mindmetab.com/images/logo.jpeg" alt="Mind &amp; Metabolism">
+    <div class="who" id="who"></div>
+  </header>
+  <h1>Patient review requests</h1>
+  <p class="sub">Add patients and choose when their thank-you email goes out. Everything else is automatic.</p>
 
-  <div class="note"><strong>Adults only (18 and older).</strong> Each patient gets at most two emails: a thank-you and one gentle reminder 7 days later. Anyone already added is never emailed twice.</div>
-
-  <div class="card">
-    <h2>One patient</h2>
-    <div class="row">
-      <div><label for="name">Name</label><input type="text" id="name" placeholder="Jane Smith" autocomplete="off"></div>
-      <div><label for="email">Email</label><input type="email" id="email" placeholder="jane@email.com" autocomplete="off"></div>
-    </div>
-    <label>When should the email go out?</label>
-    <div class="choice">
-      <label><input type="radio" name="when" value="now" checked> Next sending time</label>
-      <label><input type="radio" name="when" value="pick"> Pick a date and time</label>
-    </div>
-    <div id="pickBox" style="display:none">
-      <label for="dt">Send on</label>
-      <input type="datetime-local" id="dt">
-      <p class="hint">Tip: pick a time after their appointment. Example: appointment Thursday at 2 PM, choose Thursday 5 PM.</p>
-    </div>
-    <button id="addBtn" type="button">Add patient</button>
-    <div id="addMsg" class="msg"></div>
+  <div class="tabs">
+    <button class="tab on" id="tAdd" type="button">Schedule patients</button>
+    <button class="tab" id="tDash" type="button">Dashboard</button>
   </div>
 
-  <div class="card">
-    <h2>Many patients (Excel or CSV)</h2>
-    <p class="hint" style="margin-top:0">Columns: Name, Email, and optional "Send on". The file is saved in your Mind &amp; Metabolism Google Drive.</p>
-    <div class="drop"><input type="file" id="file" accept=".xlsx,.xls,.csv"></div>
-    <button id="upBtn" type="button">Upload list</button>
-    <div id="upMsg" class="msg"></div>
-  </div>
+  <!-- SCHEDULE -->
+  <section id="pAdd">
+    <div class="note"><strong>Adults only (18 and older).</strong> Each patient gets at most two emails: a thank-you and one gentle reminder 7 days later. Leave date and time blank to send at the next sending time. Tip: you can paste several rows at once from Excel or a list.</div>
+    <div class="card">
+      <div class="grid-head"><span></span><span>First name</span><span>Email address</span><span>Send date</span><span>Send time</span><span></span></div>
+      <div id="rows"></div>
+      <button class="add" id="addRow" type="button"><span style="font-size:18px">+</span> Add another patient</button>
+      <div class="actions">
+        <button class="primary" id="submit" type="button">Schedule all</button>
+        <span class="hint" id="count"></span>
+      </div>
+      <div class="msg" id="subMsg"></div>
+    </div>
+  </section>
 
-  <div class="card">
-    <h2>Recently added</h2>
-    <div id="recent"><p class="hint">Loading...</p></div>
-  </div>
-
-  <p class="links"><a id="dash" href="#" target="_blank">Open the dashboard</a></p>
+  <!-- DASHBOARD -->
+  <section id="pDash" style="display:none">
+    <div class="stats">
+      <div class="stat"><b id="sSched">0</b><span>Scheduled</span></div>
+      <div class="stat"><b id="sPend">0</b><span>Pending (sending soon or reminder due)</span></div>
+      <div class="stat"><b id="sSent">0</b><span>Emails sent</span></div>
+      <div class="stat"><b id="sDone">0</b><span>Said they left a review</span></div>
+    </div>
+    <div class="card">
+      <div class="filters" id="filters">
+        <button class="chip on" data-f="all" type="button">All</button>
+        <button class="chip" data-f="sched" type="button">Scheduled</button>
+        <button class="chip" data-f="pend" type="button">Pending</button>
+        <button class="chip" data-f="sent" type="button">Sent</button>
+        <button class="chip" data-f="off" type="button">Stopped</button>
+      </div>
+      <div id="list"><p class="empty">Loading...</p></div>
+    </div>
+    <p class="hint" id="adminLinks"></p>
+  </section>
 </div>
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-document.querySelectorAll('input[name=when]').forEach(function (r) {
-  r.onchange = function () { $('pickBox').style.display = this.value === 'pick' && this.checked ? 'block' : 'none'; };
-});
-function show(el, ok, text) { el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; }
+var EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+var data = [], filter = 'all';
 
-$('addBtn').onclick = function () {
-  var b = this, pick = document.querySelector('input[name=when]:checked').value === 'pick';
-  var data = { name: $('name').value.trim(), email: $('email').value.trim(), when: pick ? $('dt').value : '' };
-  if (!data.email) return show($('addMsg'), false, 'Please enter an email address.');
-  if (pick && !data.when) return show($('addMsg'), false, 'Please pick a date and time, or choose "Next sending time".');
-  b.disabled = true; b.textContent = 'Adding...';
-  google.script.run.withSuccessHandler(function (r) {
-    b.disabled = false; b.textContent = 'Add patient';
-    show($('addMsg'), r.ok, r.message);
-    if (r.ok) { $('name').value = ''; $('email').value = ''; $('dt').value = ''; loadRecent(); $('name').focus(); }
-  }).withFailureHandler(function (e) {
-    b.disabled = false; b.textContent = 'Add patient'; show($('addMsg'), false, e.message);
-  }).addFromPage(data);
-};
-
-$('upBtn').onclick = function () {
-  var f = $('file').files[0], b = this;
-  if (!f) return show($('upMsg'), false, 'Choose a file first.');
-  if (f.size > 5 * 1024 * 1024) return show($('upMsg'), false, 'That file is too large (max 5 MB).');
-  b.disabled = true; b.textContent = 'Uploading...';
-  var rd = new FileReader();
-  rd.onload = function () {
-    google.script.run.withSuccessHandler(function (r) {
-      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), r.ok, r.message); $('file').value = ''; loadRecent();
-    }).withFailureHandler(function (e) {
-      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), false, e.message);
-    }).uploadFromPage(f.name, f.type, String(rd.result).split(',')[1]);
-  };
-  rd.readAsDataURL(f);
-};
-
-function loadRecent() {
-  google.script.run.withSuccessHandler(function (r) {
-    $('dash').href = r.dashboard;
-    if (!r.rows.length) { $('recent').innerHTML = '<p class="hint">No patients added yet.</p>'; return; }
-    var h = '<table><tr><th>Name</th><th>Email</th><th>Email goes out</th><th>Status</th><th></th></tr>';
-    r.rows.forEach(function (x) {
-      var cls = /Queued|Waiting/.test(x.status) ? 'wait' : /Opted|Bounced|Failed|Skipped|Cancelled/.test(x.status) ? 'off' : '';
-      h += '<tr><td>' + esc(x.first) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.when) + '</td><td><span class="pill ' + cls + '">' + esc(x.status) + '</span></td><td>' +
-        (x.canCancel ? '<button class="secondary" onclick="cancelOne(\'' + x.token + '\', this)">Cancel</button>' : '') + '</td></tr>';
-    });
-    $('recent').innerHTML = h + '</table>';
-  }).withFailureHandler(function (e) { $('recent').innerHTML = '<p class="hint">' + esc(e.message) + '</p>'; }).recentForPage();
-}
-function cancelOne(token, btn) {
-  btn.disabled = true;
-  google.script.run.withSuccessHandler(loadRecent).cancelFromPage(token);
-}
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-loadRecent();
+
+// ---------- Schedule rows ----------
+function addRow(v) {
+  v = v || {};
+  var d = document.createElement('div'); d.className = 'prow';
+  d.innerHTML = '<span class="num"></span>' +
+    '<input class="first" type="text" placeholder="Jane" autocomplete="off" value="' + esc(v.first) + '">' +
+    '<input class="email" type="email" placeholder="jane@email.com" autocomplete="off" value="' + esc(v.email) + '">' +
+    '<input class="date" type="date" value="' + esc(v.date) + '">' +
+    '<input class="time" type="time" value="' + esc(v.time) + '">' +
+    '<button class="rm" type="button" title="Remove this row" aria-label="Remove this row">&times;</button>';
+  d.querySelector('.rm').onclick = function () { d.remove(); if (!$('rows').children.length) addRow(); renumber(); };
+  d.querySelectorAll('input').forEach(function (i) { i.addEventListener('paste', onPaste); i.addEventListener('input', function () { i.classList.remove('bad'); renumber(); }); });
+  $('rows').appendChild(d); renumber();
+  return d;
+}
+function renumber() {
+  var rows = [].slice.call($('rows').querySelectorAll('.prow')), filled = 0;
+  rows.forEach(function (r, i) { r.querySelector('.num').textContent = (i + 1) + '.'; if (r.querySelector('.email').value.trim()) filled++; });
+  $('count').textContent = filled ? filled + ' patient' + (filled > 1 ? 's' : '') + ' ready' : '';
+}
+function clearMsgs() { [].slice.call(document.querySelectorAll('.rowmsg')).forEach(function (m) { m.remove(); }); }
+
+// Paste several lines (from Excel, Sheets or a list) and they become rows.
+function onPaste(e) {
+  var text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!/[\n\t]/.test(text.trim()) && !/[,;].*@|@.*[,;]/.test(text)) return;
+  e.preventDefault();
+  var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+  var parsed = lines.map(parseLine).filter(function (p) { return p.email || p.first; });
+  if (!parsed.length) return;
+  var start = e.target.closest('.prow');
+  var empty = !start.querySelector('.first').value.trim() && !start.querySelector('.email').value.trim();
+  if (empty) start.remove();
+  parsed.forEach(function (p) { addRow(p); });
+  [].slice.call($('rows').querySelectorAll('.prow')).forEach(function (r) {
+    if (!r.querySelector('.first').value.trim() && !r.querySelector('.email').value.trim() && $('rows').children.length > 1) r.remove();
+  });
+  renumber();
+}
+function parseLine(line) {
+  var parts = line.split(/\t|,|;/).map(function (x) { return x.trim(); }).filter(Boolean), p = { first: '', email: '', date: '', time: '' };
+  parts.forEach(function (x) {
+    if (EMAIL.test(x)) p.email = x;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(x)) p.date = x;
+    else if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(x)) { var m = x.split('/'); var y = m[2].length === 2 ? '20' + m[2] : m[2]; p.date = y + '-' + ('0' + m[0]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+    else if (/^\d{1,2}:\d{2}\s*(am|pm)?$/i.test(x)) p.time = to24(x);
+    else if (/^\d{1,2}\s*(am|pm)$/i.test(x)) p.time = to24(x.replace(/\s*(am|pm)/i, ':00 $1'));
+    else if (!p.first && /[a-z]/i.test(x) && x.toLowerCase() !== 'name' && !/^(first|email|date|time)/i.test(x)) p.first = x.split(/\s+/)[0];
+  });
+  return p;
+}
+function to24(t) {
+  var m = t.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i); if (!m) return '';
+  var h = +m[1]; if (m[3]) { if (/pm/i.test(m[3]) && h < 12) h += 12; if (/am/i.test(m[3]) && h === 12) h = 0; }
+  return ('0' + h).slice(-2) + ':' + m[2];
+}
+
+$('addRow').onclick = function () { var r = addRow(); r.querySelector('.first').focus(); };
+$('submit').onclick = function () {
+  clearMsgs(); $('subMsg').className = 'msg';
+  var rows = [].slice.call($('rows').querySelectorAll('.prow')), list = [], bad = false;
+  rows.forEach(function (r) {
+    var v = { first: r.querySelector('.first').value.trim(), email: r.querySelector('.email').value.trim(),
+              date: r.querySelector('.date').value, time: r.querySelector('.time').value };
+    if (!v.first && !v.email && !v.date && !v.time) return;
+    if (!EMAIL.test(v.email)) { r.querySelector('.email').classList.add('bad'); bad = true; }
+    if (v.time && !v.date) { r.querySelector('.date').classList.add('bad'); bad = true; }
+    list.push({ row: r, v: v });
+  });
+  if (!list.length) return show('err', 'Add at least one patient.');
+  if (bad) return show('err', 'Please fix the boxes marked in red. Each patient needs a valid email, and a time needs a date.');
+  var b = $('submit'); b.disabled = true; b.textContent = 'Scheduling...';
+  google.script.run.withSuccessHandler(function (res) {
+    b.disabled = false; b.textContent = 'Schedule all';
+    var okCount = 0;
+    res.results.forEach(function (r, i) {
+      var row = list[i].row, m = document.createElement('div');
+      m.className = 'rowmsg ' + (r.ok ? 'ok' : 'err'); m.textContent = (r.ok ? '✓ ' : '') + r.message;
+      row.appendChild(m);
+      if (r.ok) { okCount++; row.dataset.done = '1'; }
+    });
+    show(okCount === list.length ? 'ok' : 'err', okCount + ' of ' + list.length + ' scheduled.' + (okCount < list.length ? ' See the notes in red.' : ''));
+    if (okCount) setTimeout(function () {
+      [].slice.call($('rows').querySelectorAll('.prow')).forEach(function (r) { if (r.dataset.done) r.remove(); });
+      if (!$('rows').children.length) addRow(); renumber(); loadList();
+    }, 2500);
+  }).withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Schedule all'; show('err', e.message); })
+    .addBatchFromPage(list.map(function (x) { return x.v; }));
+};
+function show(kind, text) { $('subMsg').className = 'msg ' + kind; $('subMsg').textContent = text; }
+
+// ---------- Dashboard ----------
+$('tAdd').onclick = function () { $('pAdd').style.display = ''; $('pDash').style.display = 'none'; this.className = 'tab on'; $('tDash').className = 'tab'; };
+$('tDash').onclick = function () { $('pAdd').style.display = 'none'; $('pDash').style.display = ''; this.className = 'tab on'; $('tAdd').className = 'tab'; loadList(); };
+[].slice.call(document.querySelectorAll('.chip')).forEach(function (c) {
+  c.onclick = function () { filter = c.dataset.f; [].slice.call(document.querySelectorAll('.chip')).forEach(function (x) { x.className = 'chip' + (x === c ? ' on' : ''); }); render(); };
+});
+
+function loadList() {
+  google.script.run.withSuccessHandler(function (r) {
+    data = r.rows;
+    $('who').textContent = 'Signed in as ' + r.user + (r.admin ? ' (sees all patients)' : ' (sees patients you added)');
+    $('sSched').textContent = r.counts.sched; $('sPend').textContent = r.counts.pend; $('sSent').textContent = r.counts.sent; $('sDone').textContent = r.counts.done;
+    $('adminLinks').innerHTML = r.admin ? 'Full report: <a href="' + esc(r.dashboard) + '" target="_blank" style="color:var(--green);font-weight:700">open the dashboard sheet</a>' : '';
+    render();
+  }).withFailureHandler(function (e) { $('list').innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; }).listForPage();
+}
+function render() {
+  var rows = data.filter(function (x) { return filter === 'all' || x.group === filter; });
+  if (!rows.length) { $('list').innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
+  var h = '<table><thead><tr><th>First name</th><th>Email</th><th>Email goes out / went out</th><th>Status</th><th></th></tr></thead><tbody>';
+  rows.forEach(function (x) {
+    h += '<tr data-t="' + x.token + '"><td>' + esc(x.first) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.when) + '</td>' +
+      '<td><span class="pill ' + x.group + '">' + esc(x.status) + '</span></td><td style="text-align:right;white-space:nowrap">' +
+      (x.canEdit ? '<button class="sm" type="button" onclick="editRow(\'' + x.token + '\')">Edit</button>' : '') +
+      (x.canCancel ? '<button class="sm red" type="button" onclick="cancelRow(\'' + x.token + '\', this)">Cancel</button>' : '') + '</td></tr>';
+  });
+  $('list').innerHTML = h + '</tbody></table>';
+}
+function editRow(token) {
+  var x = data.filter(function (d) { return d.token === token; })[0], tr = document.querySelector('tr[data-t="' + token + '"]');
+  tr.className = 'edit';
+  tr.innerHTML = '<td><input class="ef" value="' + esc(x.first) + '"></td><td><input class="ee" type="email" value="' + esc(x.email) + '"></td>' +
+    '<td style="display:flex;gap:6px"><input class="ed" type="date" value="' + esc(x.date) + '"><input class="et" type="time" value="' + esc(x.time) + '"></td>' +
+    '<td colspan="2" style="text-align:right;white-space:nowrap"><button class="sm" type="button" id="sv">Save</button><button class="sm red" type="button" onclick="render()">Back</button></td>';
+  tr.querySelector('#sv').onclick = function () {
+    var v = { first: tr.querySelector('.ef').value.trim(), email: tr.querySelector('.ee').value.trim(), date: tr.querySelector('.ed').value, time: tr.querySelector('.et').value };
+    this.disabled = true;
+    google.script.run.withSuccessHandler(function (r) { if (!r.ok) alertRow(tr, r.message); else loadList(); }).updateFromPage(token, v);
+  };
+}
+function alertRow(tr, msg) { var b = tr.querySelector('#sv'); if (b) b.disabled = false; var t = tr.querySelector('td:last-child'); t.insertAdjacentHTML('afterbegin', '<div style="color:var(--red);font-size:12px">' + esc(msg) + '</div>'); }
+function cancelRow(token, btn) {
+  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Confirm cancel'; return; }
+  btn.disabled = true;
+  google.script.run.withSuccessHandler(loadList).cancelFromPage(token);
+}
+
+addRow(); addRow(); addRow();
+loadList();
 </script>
 </body>
 </html>

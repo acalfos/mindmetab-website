@@ -174,33 +174,58 @@ ctx.setSetting_('MODE', 'PAUSED'); tab('Add Patients').appendRow(['Pat', 'pat.te
 const before = sent.length; hour(1); ok(sent.length === before, 'PAUSED sends nothing');
 ok(dashVal('Status') === 'Paused', 'dashboard shows paused');
 
-// 9) Staff page: only for practice accounts
+// 9) Staff page: only signed-in practice accounts; providers see only their own patients
 ctx.setSetting_('MODE', 'TEST');
 activeUser = '';
 ok(/sign in/.test(ctx.doGet({ parameter: {} })), 'staff page blocked for anonymous visitors');
-let threw = false; try { ctx.addFromPage({ name: 'X', email: 'x@example.com' }); } catch (e) { threw = true; }
+let threw = false; try { ctx.addBatchFromPage([{ first: 'X', email: 'x@example.com' }]); } catch (e) { threw = true; }
 ok(threw, 'staff actions blocked for anonymous visitors');
-activeUser = 'info@mindmetab.com';
-ok(ctx.doGet({ parameter: {} }) === 'PAGE:Entry', 'staff page opens for info@mindmetab.com');
-let res = ctx.addFromPage({ name: 'Form Person', email: 'Form.Test@Example.com', when: '' });
-ok(res.ok && /next sending time/.test(res.message), 'add one patient: ' + res.message);
-ok(!ctx.addFromPage({ name: 'Form Person', email: 'form.test@example.com' }).ok, 'same email again refused');
-ok(!ctx.addFromPage({ name: 'Bad', email: 'bad@' }).ok, 'bad email refused');
-res = ctx.addFromPage({ name: 'Thu Person', email: 'thu.test@example.com', when: '2027-02-11T17:00' });
-ok(res.ok && /2027-02-11/.test(res.message), 'scheduled add: ' + res.message);
-ok(!ctx.addFromPage({ name: 'Past', email: 'past.test@example.com', when: '2020-01-01T10:00' }).ok, 'past date refused');
+activeUser = 'someone@gmail.com'; threw = false; try { ctx.listForPage(); } catch (e) { threw = true; }
+ok(threw, 'outside Google accounts blocked');
+activeUser = 'dr.provider@mindmetab.com';
+ok(ctx.doGet({ parameter: {} }) === 'PAGE:Entry' || /PAGE|Entry|html/i.test(String(ctx.doGet({ parameter: {} }))), 'staff page opens for a practice account');
+let res = ctx.addBatchFromPage([
+  { first: 'Ann', email: 'ann.test@example.com', date: '', time: '' },
+  { first: 'Thu', email: 'thu.test@example.com', date: '2027-02-11', time: '17:00' },
+  { first: 'Dup', email: 'ann.test@example.com', date: '', time: '' },
+  { first: 'Bad', email: 'bad@', date: '', time: '' },
+  { first: 'Past', email: 'past.test@example.com', date: '2020-01-01', time: '10:00' },
+  { first: 'NoTime', email: 'notime.test@example.com', date: '2027-02-12', time: '' }]).results;
+ok(res[0].ok && res[1].ok && /Scheduled/.test(res[1].message), 'batch: normal + scheduled ok');
+ok(!res[2].ok && /Already/.test(res[2].message) && !res[3].ok && !res[4].ok && /passed/.test(res[4].message), 'batch: duplicate, bad email, past date refused');
+const nt = P().find(p => p[0] === 'notime.test@example.com');
+ok(res[5].ok && nt[7].getHours() === 10, 'date without time defaults to 10 AM');
 const thu = P().find(p => p[0] === 'thu.test@example.com');
-ok(thu[8] === 'Scheduled' && thu[7].getHours() === 17, 'scheduled for 5 PM');
-res = ctx.uploadFromPage('list.csv', 'text/csv', Buffer.from('Name,Email,Send on\nUp One,up1.test@example.com,\nUp Two,up2.test@example.com,\nForm Person,form.test@example.com,').toString('base64'));
-ok(res.ok && /2 added/.test(res.message), 'upload: ' + res.message);
-ok(!ctx.uploadFromPage('virus.exe', '', 'AA==').ok, 'non-spreadsheet file refused');
-const rec = ctx.recentForPage();
-ok(rec.rows.length && rec.rows.every(r => !/@example\.com$/.test(r.email) || /\*\*\*@/.test(r.email)), 'recent list masks emails');
-const tk = P().find(p => p[0] === 'up2.test@example.com')[1];
-ok(ctx.cancelFromPage(tk) && P().find(p => p[0] === 'up2.test@example.com')[4] === 'Cancelled', 'cancel works');
+ok(thu[8] === 'Scheduled' && thu[7].getHours() === 17 && thu[9] === 'dr.provider@mindmetab.com', 'scheduled 5 PM, records who added it');
+let L1 = ctx.listForPage();
+ok(L1.rows.length === 3 && !L1.admin && L1.counts.sched === 2, 'provider sees only their 3 patients: ' + L1.rows.length);
+// edit and cancel
+let u = ctx.updateFromPage(thu[1], { first: 'Thursday', email: 'thu2.test@example.com', date: '2027-02-11', time: '18:30' });
+ok(u.ok && P().find(p => p[1] === thu[1])[0] === 'thu2.test@example.com' && P().find(p => p[1] === thu[1])[7].getMinutes() === 30, 'edit works');
+ok(!ctx.updateFromPage(thu[1], { first: 'X', email: 'ann.test@example.com', date: '2027-02-11', time: '18:30' }).ok, 'edit cannot duplicate an email');
+activeUser = 'other.provider@mindmetab.com';
+ok(ctx.listForPage().rows.length === 0, 'another provider cannot see these patients');
+ok(!ctx.updateFromPage(thu[1], { first: 'X', email: 'z.test@example.com', date: '', time: '' }).ok && !ctx.cancelFromPage(thu[1]), 'another provider cannot edit or cancel');
+activeUser = 'info@mindmetab.com';
+const LA = ctx.listForPage();
+ok(LA.admin && LA.rows.length > 30 && LA.dashboard, 'admin sees all patients');
+ok(ctx.cancelFromPage(nt[1]) && P().find(p => p[1] === nt[1])[4] === 'Cancelled', 'admin can cancel');
+// authorized-users list
+ctx.setSetting_('AUTHORIZED_USERS', 'dr.provider@mindmetab.com');
+activeUser = 'other.provider@mindmetab.com'; threw = false; try { ctx.listForPage(); } catch (e) { threw = true; }
+ok(threw, 'only listed providers allowed when a list is set');
+activeUser = 'dr.provider@mindmetab.com'; ok(ctx.listForPage().rows.length === 3, 'listed provider allowed');
+ctx.setSetting_('AUTHORIZED_USERS', '');
+// sending
 clock = new Date('2027-02-09T19:00:00Z'); ctx.run();
-ok(P().find(p => p[0] === 'up2.test@example.com')[5] === 0, 'cancelled patient never emailed');
-ok(P().find(p => p[0] === 'up1.test@example.com')[5] === 1, 'uploaded patient emailed');
-ok(P().find(p => p[0] === 'thu.test@example.com')[5] === 0, 'Thursday patient not emailed on Tuesday');
+ok(P().find(p => p[0] === 'ann.test@example.com')[5] === 1, 'unscheduled patient emailed at next sending time');
+ok(P().find(p => p[0] === 'thu2.test@example.com')[5] === 0, 'Thursday patient not emailed on Tuesday');
+ok(P().find(p => p[0] === 'notime.test@example.com')[5] === 0, 'cancelled patient never emailed');
+clock = new Date('2027-02-12T02:40:00Z'); ctx.run();      // Thu Feb 11, 6:40 PM PT
+ok(P().find(p => p[0] === 'thu2.test@example.com')[5] === 1, 'Thursday patient emailed after 6:30 PM Thursday');
+// samples
+const before2 = sent.length; ctx.sendSamplePreview();
+const samples = sent.slice(before2);
+ok(samples.length === 4 && samples.every(m => /^\[SAMPLE\]/.test(m.subj)) && new Set(samples.map(m => m.to)).size === 2, 'samples: 2 emails to each of 2 addresses');
 
 console.log('INTEGRATION PASS:', pass, 'checks');

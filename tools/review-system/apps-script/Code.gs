@@ -23,6 +23,9 @@ var DEFAULTS = {
   SEND_START_HOUR: 9,                   // usual window starts 9 AM
   SEND_END_HOUR: 18,                    // and ends 6 PM
   AUTO_REPLY_REVIEWS: 'YES',    // 4 and 5 star reviews get a reply automatically. 1 to 3 star replies wait for the owner's tap.
+  ADMINS: 'info@mindmetab.com, info@calfosholdings.com', // see every patient on the staff page
+  AUTHORIZED_USERS: '',          // optional: only these practice accounts may use the staff page (blank = any @mindmetab.com account)
+  PREVIEW_RECIPIENTS: 'owner-email@example.com, calfose@mindmetab.com', // who gets sample emails
   UPLOAD_FOLDER_ID: '',
   DASHBOARD_ID: '',
   GBP_LOCATION: '',
@@ -31,7 +34,7 @@ var DEFAULTS = {
   LAST_RESULT: ''
 };
 var TAB = { SETTINGS: 'Settings', ADD: 'Add Patients', PATIENTS: 'Patients', LOG: 'Log' };
-var P_HEAD = ['Email', 'Token', 'First name', 'Added', 'Status', 'Emails sent', 'Last sent', 'Next email', 'Note'];
+var P_HEAD = ['Email', 'Token', 'First name', 'Added', 'Status', 'Emails sent', 'Last sent', 'Next email', 'Note', 'Added by'];
 var STATUS = Core.S;
 
 function ss_() { return SpreadsheetApp.getActive(); }
@@ -116,14 +119,15 @@ function run() {
 }
 
 // ---------- Adding patients ----------
-function addPeople_(people, source) {
+function addPeople_(people, source, addedBy) {
   if (!people.length) return 0;
   var pat = ss_().getSheetByName(TAB.PATIENTS);
   var res = Core.enroll(people, pat.getDataRange().getValues().slice(1), new Date(), Core.makeToken);
-  if (res.rows.length) pat.getRange(pat.getLastRow() + 1, 1, res.rows.length, P_HEAD.length).setValues(res.rows);
-  res.rows.forEach(function (r) { log_(r[1], r[4] === STATUS.SKIPPED ? 'skipped' : 'added', source + (r[8] ? ', ' + r[8] : '')); });
+  var rows = res.rows.map(function (r) { return r.concat([addedBy || source]); });
+  if (rows.length) pat.getRange(pat.getLastRow() + 1, 1, rows.length, P_HEAD.length).setValues(rows);
+  rows.forEach(function (r) { log_(r[1], r[4] === STATUS.SKIPPED ? 'skipped' : 'added', source + (r[8] ? ', ' + r[8] : '')); });
   if (res.duplicates) log_('', 'duplicates_ignored', res.duplicates + ' from ' + source);
-  return res.rows.length;
+  return rows.length;
 }
 
 function importTab_() {
@@ -250,66 +254,118 @@ function doGet(e) {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// ---------- Staff page actions (all check the signed-in account first) ----------
+// ---------- Staff page (signed-in practice accounts only) ----------
+function staffEmail_() { try { return String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (x) { return ''; } }
+function listOf_(v) { return String(v || '').toLowerCase().split(/[\s,;]+/).filter(Boolean); }
+function isAdmin_(email) { return listOf_(getSettings_().ADMINS).indexOf(email) >= 0; }
 function isStaff_() {
-  var e = ''; try { e = Session.getActiveUser().getEmail(); } catch (x) {}
-  return /@(mindmetab|calfosholdings)\.com$/i.test(e);
+  var e = staffEmail_();
+  if (!/@(mindmetab|calfosholdings)\.com$/i.test(e)) return false;
+  var allow = listOf_(getSettings_().AUTHORIZED_USERS);
+  return !allow.length || allow.indexOf(e) >= 0 || isAdmin_(e);
 }
-function requireStaff_() { if (!isStaff_()) throw new Error('Please sign in with your Mind & Metabolism Google account.'); }
-
-function addFromPage(d) {
-  requireStaff_();
-  var email = String(d.email || '').trim().toLowerCase(), when = d.when ? Core.parseLocal(d.when) : null;
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(email)) return { ok: false, message: 'That email doesn\'t look right. Please check it.' };
-  if (d.when && (!when || when.getTime() < Date.now() - 60000)) return { ok: false, message: 'Please pick a date and time in the future.' };
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    var n = addPeople_([{ email: email, first: Core.firstName('', d.name), when: when }], 'staff page');
-    if (!n) return { ok: false, message: 'This email is already in the system, so we won\'t email them again.' };
-    return { ok: true, message: 'Added. ' + (when ? 'The email will go out ' + Utilities.formatDate(when, 'America/Los_Angeles', 'EEE MMM d \'at\' h:mm a') + '.' : 'The email will go out at the next sending time.') };
-  } finally { lock.releaseLock(); }
+function requireStaff_() { if (!isStaff_()) throw new Error('Please sign in with an authorized Mind & Metabolism Google account.'); return staffEmail_(); }
+function canTouch_(row, user) { return isAdmin_(user) || String(row[9]).toLowerCase() === user; }
+var EMAIL_OK = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+function whenFrom_(v) {
+  if (!v.date) return { ok: true, when: null };
+  var w = Core.parseLocal(v.date + 'T' + (v.time || '10:00'));
+  if (!w) return { ok: false, msg: 'Please check the date and time.' };
+  if (w.getTime() < Date.now() - 60000) return { ok: false, msg: 'That date and time has already passed.' };
+  return { ok: true, when: w };
 }
+function fmt_(d) { return Utilities.formatDate(d, 'America/Los_Angeles', "EEE MMM d 'at' h:mm a"); }
 
-function uploadFromPage(name, type, b64) {
-  requireStaff_();
-  if (!/\.(xlsx|xls|csv)$/i.test(name)) return { ok: false, message: 'Please upload an Excel (.xlsx) or CSV file.' };
-  var s = getSettings_();
-  var blob = Utilities.newBlob(Utilities.base64Decode(b64), type || 'application/octet-stream', name);
-  DriveApp.getFolderById(s.UPLOAD_FOLDER_ID).createFile(blob);
+function addBatchFromPage(rows) {
+  var user = requireStaff_();
+  if (!rows || !rows.length) return { results: [] };
+  if (rows.length > 100) throw new Error('Please add up to 100 patients at a time.');
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    var before = ss_().getSheetByName(TAB.PATIENTS).getLastRow();
-    importFolder_(s);
-    var data = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(before);
-    var added = data.filter(function (r) { return r[4] !== STATUS.SKIPPED; }).length, skipped = data.length - added;
-    return { ok: true, message: 'Done. ' + added + ' added' + (skipped ? ', ' + skipped + ' skipped (email looked invalid)' : '') +
-             '. Anyone already in the system was left out automatically.' };
+    var results = rows.map(function (v) {
+      var email = String(v.email || '').trim().toLowerCase();
+      if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
+      var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
+      var n = addPeople_([{ email: email, first: Core.firstName(v.first, ''), when: w.when }], 'staff page', user);
+      if (!n) return { ok: false, message: 'Already in the system, so they won\'t be emailed again.' };
+      return { ok: true, message: w.when ? 'Scheduled for ' + fmt_(w.when) + '.' : 'Will go out at the next sending time.' };
+    });
+    return { results: results };
   } finally { lock.releaseLock(); }
 }
 
-function recentForPage() {
-  requireStaff_();
-  var s = getSettings_(), rows = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(1).slice(-25).reverse();
-  return { dashboard: 'https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID,
-    rows: rows.map(function (r) {
-      var next = r[7] instanceof Date ? Utilities.formatDate(r[7], 'America/Los_Angeles', 'EEE MMM d, h:mm a') : '';
-      var when = r[4] === STATUS.QUEUED ? (String(r[8]).indexOf(Core.SCHEDULED) === 0 ? next : 'Next sending time')
-        : r[4] === STATUS.ACTIVE ? 'Reminder ' + next : (r[6] instanceof Date ? 'Sent ' + Utilities.formatDate(r[6], 'America/Los_Angeles', 'MMM d') : '');
-      return { first: r[2] || '(no name)', email: Core.maskEmail(r[0]), when: when, status: r[4],
-               token: r[1], canCancel: r[4] === STATUS.QUEUED || r[4] === STATUS.ACTIVE };
-    }) };
+function listForPage() {
+  var user = requireStaff_(), admin = isAdmin_(user), s = getSettings_(), now = Date.now();
+  var all = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(1);
+  var counts = { sched: 0, pend: 0, sent: 0, done: 0 }, rows = [];
+  all.forEach(function (r) {
+    if (!canTouch_(r, user)) return;
+    var st = r[4], next = r[7] instanceof Date ? r[7] : null, sentN = Number(r[5]) || 0, group, status = st, when = '';
+    if (st === STATUS.QUEUED && next && next.getTime() > now) { group = 'sched'; status = 'Scheduled'; when = fmt_(next); }
+    else if (st === STATUS.QUEUED) { group = 'pend'; status = 'Sending soon'; when = 'Next sending time'; }
+    else if (st === STATUS.ACTIVE) { group = 'pend'; status = 'Reminder scheduled'; when = 'Reminder ' + (next ? fmt_(next) : ''); }
+    else if (st === STATUS.FINISHED || st === STATUS.DONE) { group = 'sent'; status = st === STATUS.DONE ? 'Said they left a review' : 'Complete'; }
+    else { group = 'off'; }
+    if (!when && r[6] instanceof Date) when = 'Sent ' + Utilities.formatDate(r[6], 'America/Los_Angeles', 'MMM d');
+    if (sentN) counts.sent += sentN;
+    if (st === STATUS.DONE) counts.done++;
+    if (group === 'sched') counts.sched++; if (group === 'pend') counts.pend++;
+    rows.push({ token: r[1], first: r[2] || '', email: r[0], when: when, status: status, group: group,
+      date: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'yyyy-MM-dd') : '', time: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'HH:mm') : '',
+      canEdit: st === STATUS.QUEUED, canCancel: st === STATUS.QUEUED || st === STATUS.ACTIVE });
+  });
+  rows.reverse();
+  return { user: user, admin: admin, counts: counts, rows: rows.slice(0, 300),
+           dashboard: admin ? 'https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID : '' };
+}
+
+function updateFromPage(token, v) {
+  var user = requireStaff_();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      if (data[i][1] !== token) continue;
+      if (!canTouch_(data[i], user)) return { ok: false, message: 'You can only change patients you added.' };
+      if (data[i][4] !== STATUS.QUEUED) return { ok: false, message: 'This email already went out, so it can\'t be edited. You can still cancel the reminder.' };
+      var email = String(v.email || '').trim().toLowerCase();
+      if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
+      for (var j = 1; j < data.length; j++) if (j !== i && String(data[j][0]).toLowerCase() === email) return { ok: false, message: 'That email is already in the system.' };
+      var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
+      data[i][0] = email; data[i][2] = Core.firstName(v.first, '');
+      data[i][7] = w.when || new Date(); data[i][8] = w.when ? Core.SCHEDULED : '';
+      pat.getRange(i + 1, 1, 1, P_HEAD.length).setValues([data[i]]);
+      log_(token, 'edited', 'staff page');
+      return { ok: true };
+    }
+    return { ok: false, message: 'Not found.' };
+  } finally { lock.releaseLock(); }
 }
 
 function cancelFromPage(token) {
-  requireStaff_();
+  var user = requireStaff_();
   var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) if (data[i][1] === token && (data[i][4] === STATUS.QUEUED || data[i][4] === STATUS.ACTIVE)) {
-    data[i][4] = STATUS.CANCELLED; data[i][7] = ''; data[i][8] = 'Cancelled by staff';
+  for (var i = 1; i < data.length; i++) if (data[i][1] === token && canTouch_(data[i], user) && (data[i][4] === STATUS.QUEUED || data[i][4] === STATUS.ACTIVE)) {
+    data[i][4] = STATUS.CANCELLED; data[i][7] = ''; data[i][8] = 'Cancelled by ' + user;
     pat.getRange(i + 1, 1, 1, P_HEAD.length).setValues([data[i]]);
     log_(token, 'cancelled', 'staff page');
     return true;
   }
   return false;
+}
+
+// ---------- Sample emails (sent by this script, so links behave exactly like real ones) ----------
+function sendSamplePreview() {
+  var s = getSettings_(), to = listOf_(s.PREVIEW_RECIPIENTS);
+  var logo = UrlFetchApp.fetch(s.LOGO_URL).getBlob().setName('logo.jpeg');
+  ['initial', 'followup'].forEach(function (kind) {
+    var mail = Templates.build(kind, 'Taylor', '0123456789abcdef0123456789abcdef', s);
+    to.forEach(function (addr) {
+      GmailApp.sendEmail(addr, '[SAMPLE] ' + mail.subject, mail.text,
+        { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com', inlineImages: { logo: logo } });
+    });
+  });
+  return 'Sent samples to ' + to.join(', ');
 }
 
 function recordChoice_(token, action) {

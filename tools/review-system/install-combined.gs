@@ -505,6 +505,9 @@ var DEFAULTS = {
   SEND_START_HOUR: 9,                   // usual window starts 9 AM
   SEND_END_HOUR: 18,                    // and ends 6 PM
   AUTO_REPLY_REVIEWS: 'YES',    // 4 and 5 star reviews get a reply automatically. 1 to 3 star replies wait for the owner's tap.
+  ADMINS: 'info@mindmetab.com, info@calfosholdings.com', // see every patient on the staff page
+  AUTHORIZED_USERS: '',          // optional: only these practice accounts may use the staff page (blank = any @mindmetab.com account)
+  PREVIEW_RECIPIENTS: 'owner-email@example.com, calfose@mindmetab.com', // who gets sample emails
   UPLOAD_FOLDER_ID: '',
   DASHBOARD_ID: '',
   GBP_LOCATION: '',
@@ -513,7 +516,7 @@ var DEFAULTS = {
   LAST_RESULT: ''
 };
 var TAB = { SETTINGS: 'Settings', ADD: 'Add Patients', PATIENTS: 'Patients', LOG: 'Log' };
-var P_HEAD = ['Email', 'Token', 'First name', 'Added', 'Status', 'Emails sent', 'Last sent', 'Next email', 'Note'];
+var P_HEAD = ['Email', 'Token', 'First name', 'Added', 'Status', 'Emails sent', 'Last sent', 'Next email', 'Note', 'Added by'];
 var STATUS = Core.S;
 
 function ss_() { return SpreadsheetApp.getActive(); }
@@ -598,14 +601,15 @@ function run() {
 }
 
 // ---------- Adding patients ----------
-function addPeople_(people, source) {
+function addPeople_(people, source, addedBy) {
   if (!people.length) return 0;
   var pat = ss_().getSheetByName(TAB.PATIENTS);
   var res = Core.enroll(people, pat.getDataRange().getValues().slice(1), new Date(), Core.makeToken);
-  if (res.rows.length) pat.getRange(pat.getLastRow() + 1, 1, res.rows.length, P_HEAD.length).setValues(res.rows);
-  res.rows.forEach(function (r) { log_(r[1], r[4] === STATUS.SKIPPED ? 'skipped' : 'added', source + (r[8] ? ', ' + r[8] : '')); });
+  var rows = res.rows.map(function (r) { return r.concat([addedBy || source]); });
+  if (rows.length) pat.getRange(pat.getLastRow() + 1, 1, rows.length, P_HEAD.length).setValues(rows);
+  rows.forEach(function (r) { log_(r[1], r[4] === STATUS.SKIPPED ? 'skipped' : 'added', source + (r[8] ? ', ' + r[8] : '')); });
   if (res.duplicates) log_('', 'duplicates_ignored', res.duplicates + ' from ' + source);
-  return res.rows.length;
+  return rows.length;
 }
 
 function importTab_() {
@@ -732,66 +736,118 @@ function doGet(e) {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// ---------- Staff page actions (all check the signed-in account first) ----------
+// ---------- Staff page (signed-in practice accounts only) ----------
+function staffEmail_() { try { return String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (x) { return ''; } }
+function listOf_(v) { return String(v || '').toLowerCase().split(/[\s,;]+/).filter(Boolean); }
+function isAdmin_(email) { return listOf_(getSettings_().ADMINS).indexOf(email) >= 0; }
 function isStaff_() {
-  var e = ''; try { e = Session.getActiveUser().getEmail(); } catch (x) {}
-  return /@(mindmetab|calfosholdings)\.com$/i.test(e);
+  var e = staffEmail_();
+  if (!/@(mindmetab|calfosholdings)\.com$/i.test(e)) return false;
+  var allow = listOf_(getSettings_().AUTHORIZED_USERS);
+  return !allow.length || allow.indexOf(e) >= 0 || isAdmin_(e);
 }
-function requireStaff_() { if (!isStaff_()) throw new Error('Please sign in with your Mind & Metabolism Google account.'); }
-
-function addFromPage(d) {
-  requireStaff_();
-  var email = String(d.email || '').trim().toLowerCase(), when = d.when ? Core.parseLocal(d.when) : null;
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(email)) return { ok: false, message: 'That email doesn\'t look right. Please check it.' };
-  if (d.when && (!when || when.getTime() < Date.now() - 60000)) return { ok: false, message: 'Please pick a date and time in the future.' };
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    var n = addPeople_([{ email: email, first: Core.firstName('', d.name), when: when }], 'staff page');
-    if (!n) return { ok: false, message: 'This email is already in the system, so we won\'t email them again.' };
-    return { ok: true, message: 'Added. ' + (when ? 'The email will go out ' + Utilities.formatDate(when, 'America/Los_Angeles', 'EEE MMM d \'at\' h:mm a') + '.' : 'The email will go out at the next sending time.') };
-  } finally { lock.releaseLock(); }
+function requireStaff_() { if (!isStaff_()) throw new Error('Please sign in with an authorized Mind & Metabolism Google account.'); return staffEmail_(); }
+function canTouch_(row, user) { return isAdmin_(user) || String(row[9]).toLowerCase() === user; }
+var EMAIL_OK = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+function whenFrom_(v) {
+  if (!v.date) return { ok: true, when: null };
+  var w = Core.parseLocal(v.date + 'T' + (v.time || '10:00'));
+  if (!w) return { ok: false, msg: 'Please check the date and time.' };
+  if (w.getTime() < Date.now() - 60000) return { ok: false, msg: 'That date and time has already passed.' };
+  return { ok: true, when: w };
 }
+function fmt_(d) { return Utilities.formatDate(d, 'America/Los_Angeles', "EEE MMM d 'at' h:mm a"); }
 
-function uploadFromPage(name, type, b64) {
-  requireStaff_();
-  if (!/\.(xlsx|xls|csv)$/i.test(name)) return { ok: false, message: 'Please upload an Excel (.xlsx) or CSV file.' };
-  var s = getSettings_();
-  var blob = Utilities.newBlob(Utilities.base64Decode(b64), type || 'application/octet-stream', name);
-  DriveApp.getFolderById(s.UPLOAD_FOLDER_ID).createFile(blob);
+function addBatchFromPage(rows) {
+  var user = requireStaff_();
+  if (!rows || !rows.length) return { results: [] };
+  if (rows.length > 100) throw new Error('Please add up to 100 patients at a time.');
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    var before = ss_().getSheetByName(TAB.PATIENTS).getLastRow();
-    importFolder_(s);
-    var data = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(before);
-    var added = data.filter(function (r) { return r[4] !== STATUS.SKIPPED; }).length, skipped = data.length - added;
-    return { ok: true, message: 'Done. ' + added + ' added' + (skipped ? ', ' + skipped + ' skipped (email looked invalid)' : '') +
-             '. Anyone already in the system was left out automatically.' };
+    var results = rows.map(function (v) {
+      var email = String(v.email || '').trim().toLowerCase();
+      if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
+      var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
+      var n = addPeople_([{ email: email, first: Core.firstName(v.first, ''), when: w.when }], 'staff page', user);
+      if (!n) return { ok: false, message: 'Already in the system, so they won\'t be emailed again.' };
+      return { ok: true, message: w.when ? 'Scheduled for ' + fmt_(w.when) + '.' : 'Will go out at the next sending time.' };
+    });
+    return { results: results };
   } finally { lock.releaseLock(); }
 }
 
-function recentForPage() {
-  requireStaff_();
-  var s = getSettings_(), rows = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(1).slice(-25).reverse();
-  return { dashboard: 'https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID,
-    rows: rows.map(function (r) {
-      var next = r[7] instanceof Date ? Utilities.formatDate(r[7], 'America/Los_Angeles', 'EEE MMM d, h:mm a') : '';
-      var when = r[4] === STATUS.QUEUED ? (String(r[8]).indexOf(Core.SCHEDULED) === 0 ? next : 'Next sending time')
-        : r[4] === STATUS.ACTIVE ? 'Reminder ' + next : (r[6] instanceof Date ? 'Sent ' + Utilities.formatDate(r[6], 'America/Los_Angeles', 'MMM d') : '');
-      return { first: r[2] || '(no name)', email: Core.maskEmail(r[0]), when: when, status: r[4],
-               token: r[1], canCancel: r[4] === STATUS.QUEUED || r[4] === STATUS.ACTIVE };
-    }) };
+function listForPage() {
+  var user = requireStaff_(), admin = isAdmin_(user), s = getSettings_(), now = Date.now();
+  var all = ss_().getSheetByName(TAB.PATIENTS).getDataRange().getValues().slice(1);
+  var counts = { sched: 0, pend: 0, sent: 0, done: 0 }, rows = [];
+  all.forEach(function (r) {
+    if (!canTouch_(r, user)) return;
+    var st = r[4], next = r[7] instanceof Date ? r[7] : null, sentN = Number(r[5]) || 0, group, status = st, when = '';
+    if (st === STATUS.QUEUED && next && next.getTime() > now) { group = 'sched'; status = 'Scheduled'; when = fmt_(next); }
+    else if (st === STATUS.QUEUED) { group = 'pend'; status = 'Sending soon'; when = 'Next sending time'; }
+    else if (st === STATUS.ACTIVE) { group = 'pend'; status = 'Reminder scheduled'; when = 'Reminder ' + (next ? fmt_(next) : ''); }
+    else if (st === STATUS.FINISHED || st === STATUS.DONE) { group = 'sent'; status = st === STATUS.DONE ? 'Said they left a review' : 'Complete'; }
+    else { group = 'off'; }
+    if (!when && r[6] instanceof Date) when = 'Sent ' + Utilities.formatDate(r[6], 'America/Los_Angeles', 'MMM d');
+    if (sentN) counts.sent += sentN;
+    if (st === STATUS.DONE) counts.done++;
+    if (group === 'sched') counts.sched++; if (group === 'pend') counts.pend++;
+    rows.push({ token: r[1], first: r[2] || '', email: r[0], when: when, status: status, group: group,
+      date: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'yyyy-MM-dd') : '', time: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'HH:mm') : '',
+      canEdit: st === STATUS.QUEUED, canCancel: st === STATUS.QUEUED || st === STATUS.ACTIVE });
+  });
+  rows.reverse();
+  return { user: user, admin: admin, counts: counts, rows: rows.slice(0, 300),
+           dashboard: admin ? 'https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID : '' };
+}
+
+function updateFromPage(token, v) {
+  var user = requireStaff_();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      if (data[i][1] !== token) continue;
+      if (!canTouch_(data[i], user)) return { ok: false, message: 'You can only change patients you added.' };
+      if (data[i][4] !== STATUS.QUEUED) return { ok: false, message: 'This email already went out, so it can\'t be edited. You can still cancel the reminder.' };
+      var email = String(v.email || '').trim().toLowerCase();
+      if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
+      for (var j = 1; j < data.length; j++) if (j !== i && String(data[j][0]).toLowerCase() === email) return { ok: false, message: 'That email is already in the system.' };
+      var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
+      data[i][0] = email; data[i][2] = Core.firstName(v.first, '');
+      data[i][7] = w.when || new Date(); data[i][8] = w.when ? Core.SCHEDULED : '';
+      pat.getRange(i + 1, 1, 1, P_HEAD.length).setValues([data[i]]);
+      log_(token, 'edited', 'staff page');
+      return { ok: true };
+    }
+    return { ok: false, message: 'Not found.' };
+  } finally { lock.releaseLock(); }
 }
 
 function cancelFromPage(token) {
-  requireStaff_();
+  var user = requireStaff_();
   var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) if (data[i][1] === token && (data[i][4] === STATUS.QUEUED || data[i][4] === STATUS.ACTIVE)) {
-    data[i][4] = STATUS.CANCELLED; data[i][7] = ''; data[i][8] = 'Cancelled by staff';
+  for (var i = 1; i < data.length; i++) if (data[i][1] === token && canTouch_(data[i], user) && (data[i][4] === STATUS.QUEUED || data[i][4] === STATUS.ACTIVE)) {
+    data[i][4] = STATUS.CANCELLED; data[i][7] = ''; data[i][8] = 'Cancelled by ' + user;
     pat.getRange(i + 1, 1, 1, P_HEAD.length).setValues([data[i]]);
     log_(token, 'cancelled', 'staff page');
     return true;
   }
   return false;
+}
+
+// ---------- Sample emails (sent by this script, so links behave exactly like real ones) ----------
+function sendSamplePreview() {
+  var s = getSettings_(), to = listOf_(s.PREVIEW_RECIPIENTS);
+  var logo = UrlFetchApp.fetch(s.LOGO_URL).getBlob().setName('logo.jpeg');
+  ['initial', 'followup'].forEach(function (kind) {
+    var mail = Templates.build(kind, 'Taylor', '0123456789abcdef0123456789abcdef', s);
+    to.forEach(function (addr) {
+      GmailApp.sendEmail(addr, '[SAMPLE] ' + mail.subject, mail.text,
+        { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com', inlineImages: { logo: logo } });
+    });
+  });
+  return 'Sent samples to ' + to.join(', ');
 }
 
 function recordChoice_(token, action) {
@@ -868,4 +924,4 @@ function weeklySummary() {
 }
 
 
-var ENTRY_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<base target=\"_top\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<style>\n:root{--green:#37725f;--gold:#f2b544;--page:#faf6ef;--mint:#eef6f2;--sand:#fdf3e1;--ink:#24302c;--body:#3d4a45;--muted:#6b7873;--line:#efe8dc;--red:#b4432f}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,\"Segoe UI\",Arial,sans-serif;font-size:16px}\n.wrap{max-width:720px;margin:0 auto;padding:24px 16px 48px}\n.top{text-align:center;padding:8px 0 18px}\n.top img{width:180px;height:auto}\nh1{font-family:Georgia,\"Times New Roman\",serif;font-weight:normal;color:var(--green);font-size:28px;margin:6px 0 4px;text-align:center}\n.sub{text-align:center;color:var(--muted);margin:0 0 20px}\n.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}\n.card h2{font-size:18px;margin:0 0 14px;color:var(--ink)}\nlabel{display:block;font-weight:600;font-size:14px;margin:12px 0 6px;color:var(--body)}\ninput[type=text],input[type=email],input[type=datetime-local]{width:100%;padding:12px 14px;border:1.5px solid #ddd6ca;border-radius:12px;font-size:16px;background:#fff;color:var(--ink)}\ninput:focus{outline:none;border-color:var(--green)}\n.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}\n@media(max-width:560px){.row{grid-template-columns:1fr}}\n.choice{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}\n.choice label{margin:0;font-weight:500;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid #ddd6ca;border-radius:100px;cursor:pointer}\n.choice input{accent-color:var(--green)}\n.choice label:has(input:checked){border-color:var(--green);background:var(--mint)}\n.hint{font-size:13px;color:var(--muted);margin:6px 0 0}\nbutton{border:0;border-radius:100px;padding:14px 26px;font-size:16px;font-weight:700;cursor:pointer;background:var(--gold);color:var(--ink);margin-top:18px}\nbutton.secondary{background:#fff;border:1.5px solid var(--green);color:var(--green);padding:8px 14px;font-size:13px;margin:0}\nbutton:disabled{opacity:.55;cursor:default}\n.msg{margin-top:14px;padding:12px 14px;border-radius:12px;font-size:15px;display:none}\n.msg.ok{display:block;background:var(--mint);color:#24503f}\n.msg.err{display:block;background:#fbe9e5;color:var(--red)}\n.note{background:var(--sand);border-radius:14px;padding:14px 16px;font-size:14px;color:var(--body);margin-bottom:18px}\ntable{width:100%;border-collapse:collapse;font-size:14px}\nth{text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}\ntd{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}\n.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;background:var(--mint);color:#24503f}\n.pill.wait{background:var(--sand);color:#7a5a12}\n.pill.off{background:#eee;color:#666}\n.drop{border:2px dashed #d8cfbf;border-radius:14px;padding:18px;text-align:center;color:var(--muted)}\n.links{text-align:center;font-size:14px}\n.links a{color:var(--green);font-weight:600}\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <div class=\"top\"><img src=\"https://mindmetab.com/images/logo.jpeg\" alt=\"Mind &amp; Metabolism\"></div>\n  <h1>Add a patient</h1>\n  <p class=\"sub\">Enter a name and email. We'll handle the rest.</p>\n\n  <div class=\"note\"><strong>Adults only (18 and older).</strong> Each patient gets at most two emails: a thank-you and one gentle reminder 7 days later. Anyone already added is never emailed twice.</div>\n\n  <div class=\"card\">\n    <h2>One patient</h2>\n    <div class=\"row\">\n      <div><label for=\"name\">Name</label><input type=\"text\" id=\"name\" placeholder=\"Jane Smith\" autocomplete=\"off\"></div>\n      <div><label for=\"email\">Email</label><input type=\"email\" id=\"email\" placeholder=\"jane@email.com\" autocomplete=\"off\"></div>\n    </div>\n    <label>When should the email go out?</label>\n    <div class=\"choice\">\n      <label><input type=\"radio\" name=\"when\" value=\"now\" checked> Next sending time</label>\n      <label><input type=\"radio\" name=\"when\" value=\"pick\"> Pick a date and time</label>\n    </div>\n    <div id=\"pickBox\" style=\"display:none\">\n      <label for=\"dt\">Send on</label>\n      <input type=\"datetime-local\" id=\"dt\">\n      <p class=\"hint\">Tip: pick a time after their appointment. Example: appointment Thursday at 2 PM, choose Thursday 5 PM.</p>\n    </div>\n    <button id=\"addBtn\" type=\"button\">Add patient</button>\n    <div id=\"addMsg\" class=\"msg\"></div>\n  </div>\n\n  <div class=\"card\">\n    <h2>Many patients (Excel or CSV)</h2>\n    <p class=\"hint\" style=\"margin-top:0\">Columns: Name, Email, and optional \"Send on\". The file is saved in your Mind &amp; Metabolism Google Drive.</p>\n    <div class=\"drop\"><input type=\"file\" id=\"file\" accept=\".xlsx,.xls,.csv\"></div>\n    <button id=\"upBtn\" type=\"button\">Upload list</button>\n    <div id=\"upMsg\" class=\"msg\"></div>\n  </div>\n\n  <div class=\"card\">\n    <h2>Recently added</h2>\n    <div id=\"recent\"><p class=\"hint\">Loading...</p></div>\n  </div>\n\n  <p class=\"links\"><a id=\"dash\" href=\"#\" target=\"_blank\">Open the dashboard</a></p>\n</div>\n\n<script>\nvar $ = function (id) { return document.getElementById(id); };\ndocument.querySelectorAll('input[name=when]').forEach(function (r) {\n  r.onchange = function () { $('pickBox').style.display = this.value === 'pick' && this.checked ? 'block' : 'none'; };\n});\nfunction show(el, ok, text) { el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; }\n\n$('addBtn').onclick = function () {\n  var b = this, pick = document.querySelector('input[name=when]:checked').value === 'pick';\n  var data = { name: $('name').value.trim(), email: $('email').value.trim(), when: pick ? $('dt').value : '' };\n  if (!data.email) return show($('addMsg'), false, 'Please enter an email address.');\n  if (pick && !data.when) return show($('addMsg'), false, 'Please pick a date and time, or choose \"Next sending time\".');\n  b.disabled = true; b.textContent = 'Adding...';\n  google.script.run.withSuccessHandler(function (r) {\n    b.disabled = false; b.textContent = 'Add patient';\n    show($('addMsg'), r.ok, r.message);\n    if (r.ok) { $('name').value = ''; $('email').value = ''; $('dt').value = ''; loadRecent(); $('name').focus(); }\n  }).withFailureHandler(function (e) {\n    b.disabled = false; b.textContent = 'Add patient'; show($('addMsg'), false, e.message);\n  }).addFromPage(data);\n};\n\n$('upBtn').onclick = function () {\n  var f = $('file').files[0], b = this;\n  if (!f) return show($('upMsg'), false, 'Choose a file first.');\n  if (f.size > 5 * 1024 * 1024) return show($('upMsg'), false, 'That file is too large (max 5 MB).');\n  b.disabled = true; b.textContent = 'Uploading...';\n  var rd = new FileReader();\n  rd.onload = function () {\n    google.script.run.withSuccessHandler(function (r) {\n      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), r.ok, r.message); $('file').value = ''; loadRecent();\n    }).withFailureHandler(function (e) {\n      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), false, e.message);\n    }).uploadFromPage(f.name, f.type, String(rd.result).split(',')[1]);\n  };\n  rd.readAsDataURL(f);\n};\n\nfunction loadRecent() {\n  google.script.run.withSuccessHandler(function (r) {\n    $('dash').href = r.dashboard;\n    if (!r.rows.length) { $('recent').innerHTML = '<p class=\"hint\">No patients added yet.</p>'; return; }\n    var h = '<table><tr><th>Name</th><th>Email</th><th>Email goes out</th><th>Status</th><th></th></tr>';\n    r.rows.forEach(function (x) {\n      var cls = /Queued|Waiting/.test(x.status) ? 'wait' : /Opted|Bounced|Failed|Skipped|Cancelled/.test(x.status) ? 'off' : '';\n      h += '<tr><td>' + esc(x.first) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.when) + '</td><td><span class=\"pill ' + cls + '\">' + esc(x.status) + '</span></td><td>' +\n        (x.canCancel ? '<button class=\"secondary\" onclick=\"cancelOne(\\'' + x.token + '\\', this)\">Cancel</button>' : '') + '</td></tr>';\n    });\n    $('recent').innerHTML = h + '</table>';\n  }).withFailureHandler(function (e) { $('recent').innerHTML = '<p class=\"hint\">' + esc(e.message) + '</p>'; }).recentForPage();\n}\nfunction cancelOne(token, btn) {\n  btn.disabled = true;\n  google.script.run.withSuccessHandler(loadRecent).cancelFromPage(token);\n}\nfunction esc(s) { return String(s == null ? '' : s).replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]; }); }\nloadRecent();\n</script>\n</body>\n</html>\n";
+var ENTRY_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<base target=\"_top\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<style>\n:root{--green:#37725f;--gold:#f2b544;--page:#faf6ef;--mint:#eef6f2;--sand:#fdf3e1;--ink:#24302c;--body:#3d4a45;--muted:#6b7873;--line:#efe8dc;--red:#b4432f}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,\"Segoe UI\",Arial,sans-serif;font-size:15px}\n.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 48px}\nheader{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}\nheader img{width:170px;height:auto}\n.who{font-size:13px;color:var(--muted)}\nh1{font-family:Georgia,\"Times New Roman\",serif;font-weight:normal;color:var(--green);font-size:28px;margin:0 0 4px}\n.sub{color:var(--muted);margin:0 0 18px}\n.tabs{display:flex;gap:8px;margin-bottom:16px}\n.tab{border:1.5px solid var(--green);background:#fff;color:var(--green);border-radius:100px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:14px}\n.tab.on{background:var(--green);color:#fff}\n.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px}\n.note{background:var(--sand);border-radius:14px;padding:12px 16px;font-size:14px;color:var(--body);margin-bottom:16px}\n.grid-head,.prow{display:grid;grid-template-columns:28px 1.1fr 1.6fr 1fr .8fr 40px;gap:10px;align-items:center}\n.grid-head{font-size:13px;font-weight:700;color:var(--muted);padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8px}\n.prow{padding:6px 0}\n.num{color:var(--muted);font-size:13px;text-align:right}\ninput{width:100%;padding:10px 12px;border:1.5px solid #ddd6ca;border-radius:10px;font-size:15px;background:#fff;color:var(--ink);font-family:inherit}\ninput:focus{outline:none;border-color:var(--green)}\ninput.bad{border-color:var(--red);background:#fdf3f1}\n.rm{width:34px;height:34px;border-radius:50%;border:1.5px solid #e2d9cb;background:#fff;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}\n.rm:hover{border-color:var(--red);color:var(--red)}\n.add{display:inline-flex;align-items:center;gap:8px;margin-top:10px;border:1.5px dashed var(--green);background:var(--mint);color:var(--green);border-radius:100px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:14px}\n.rowmsg{grid-column:2 / -1;font-size:13px;margin:-2px 0 4px}\n.rowmsg.ok{color:#2f6b55}.rowmsg.err{color:var(--red)}\n.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}\n.primary{border:0;border-radius:100px;padding:14px 28px;font-size:16px;font-weight:700;cursor:pointer;background:var(--gold);color:var(--ink)}\n.primary:disabled{opacity:.55;cursor:default}\n.hint{font-size:13px;color:var(--muted)}\n.msg{margin-top:14px;padding:12px 14px;border-radius:12px;font-size:15px;display:none}\n.msg.ok{display:block;background:var(--mint);color:#24503f}.msg.err{display:block;background:#fbe9e5;color:var(--red)}\n.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}\n.stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}\n.stat b{display:block;font-size:26px;color:var(--green);font-family:Georgia,serif;font-weight:normal}\n.stat span{font-size:13px;color:var(--muted)}\n.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}\n.chip{border:1.5px solid #ddd6ca;background:#fff;border-radius:100px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--body)}\n.chip.on{border-color:var(--green);background:var(--mint);color:var(--green);font-weight:700}\ntable{width:100%;border-collapse:collapse;font-size:14px}\nth{text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}\ntd{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}\n.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;background:var(--mint);color:#24503f;white-space:nowrap}\n.pill.sched{background:#e8eefb;color:#2d4a86}.pill.pend{background:var(--sand);color:#7a5a12}.pill.off{background:#eee;color:#666}\n.sm{border:1.5px solid var(--green);background:#fff;color:var(--green);border-radius:100px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px}\n.sm.red{border-color:#d9b3aa;color:var(--red)}\n.edit td{background:#fbfaf7}\n.edit input{padding:7px 9px;font-size:14px}\n.empty{color:var(--muted);text-align:center;padding:24px}\n@media(max-width:760px){\n .grid-head{display:none}\n .prow{grid-template-columns:1fr 1fr;background:#fbfaf7;border-radius:12px;padding:10px;margin-bottom:8px}\n .num{display:none}.prow .email{grid-column:1 / -1}.rm{justify-self:end;grid-column:2}\n .rowmsg{grid-column:1 / -1}\n .stats{grid-template-columns:repeat(2,1fr)}\n table,thead,tbody,tr,td{display:block}th{display:none}tr{border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}\n}\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <header>\n    <img src=\"https://mindmetab.com/images/logo.jpeg\" alt=\"Mind &amp; Metabolism\">\n    <div class=\"who\" id=\"who\"></div>\n  </header>\n  <h1>Patient review requests</h1>\n  <p class=\"sub\">Add patients and choose when their thank-you email goes out. Everything else is automatic.</p>\n\n  <div class=\"tabs\">\n    <button class=\"tab on\" id=\"tAdd\" type=\"button\">Schedule patients</button>\n    <button class=\"tab\" id=\"tDash\" type=\"button\">Dashboard</button>\n  </div>\n\n  <!-- SCHEDULE -->\n  <section id=\"pAdd\">\n    <div class=\"note\"><strong>Adults only (18 and older).</strong> Each patient gets at most two emails: a thank-you and one gentle reminder 7 days later. Leave date and time blank to send at the next sending time. Tip: you can paste several rows at once from Excel or a list.</div>\n    <div class=\"card\">\n      <div class=\"grid-head\"><span></span><span>First name</span><span>Email address</span><span>Send date</span><span>Send time</span><span></span></div>\n      <div id=\"rows\"></div>\n      <button class=\"add\" id=\"addRow\" type=\"button\"><span style=\"font-size:18px\">+</span> Add another patient</button>\n      <div class=\"actions\">\n        <button class=\"primary\" id=\"submit\" type=\"button\">Schedule all</button>\n        <span class=\"hint\" id=\"count\"></span>\n      </div>\n      <div class=\"msg\" id=\"subMsg\"></div>\n    </div>\n  </section>\n\n  <!-- DASHBOARD -->\n  <section id=\"pDash\" style=\"display:none\">\n    <div class=\"stats\">\n      <div class=\"stat\"><b id=\"sSched\">0</b><span>Scheduled</span></div>\n      <div class=\"stat\"><b id=\"sPend\">0</b><span>Pending (sending soon or reminder due)</span></div>\n      <div class=\"stat\"><b id=\"sSent\">0</b><span>Emails sent</span></div>\n      <div class=\"stat\"><b id=\"sDone\">0</b><span>Said they left a review</span></div>\n    </div>\n    <div class=\"card\">\n      <div class=\"filters\" id=\"filters\">\n        <button class=\"chip on\" data-f=\"all\" type=\"button\">All</button>\n        <button class=\"chip\" data-f=\"sched\" type=\"button\">Scheduled</button>\n        <button class=\"chip\" data-f=\"pend\" type=\"button\">Pending</button>\n        <button class=\"chip\" data-f=\"sent\" type=\"button\">Sent</button>\n        <button class=\"chip\" data-f=\"off\" type=\"button\">Stopped</button>\n      </div>\n      <div id=\"list\"><p class=\"empty\">Loading...</p></div>\n    </div>\n    <p class=\"hint\" id=\"adminLinks\"></p>\n  </section>\n</div>\n\n<script>\nvar $ = function (id) { return document.getElementById(id); };\nvar EMAIL = /^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[a-z]{2,}$/i;\nvar data = [], filter = 'all';\n\nfunction esc(s) { return String(s == null ? '' : s).replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]; }); }\n\n// ---------- Schedule rows ----------\nfunction addRow(v) {\n  v = v || {};\n  var d = document.createElement('div'); d.className = 'prow';\n  d.innerHTML = '<span class=\"num\"></span>' +\n    '<input class=\"first\" type=\"text\" placeholder=\"Jane\" autocomplete=\"off\" value=\"' + esc(v.first) + '\">' +\n    '<input class=\"email\" type=\"email\" placeholder=\"jane@email.com\" autocomplete=\"off\" value=\"' + esc(v.email) + '\">' +\n    '<input class=\"date\" type=\"date\" value=\"' + esc(v.date) + '\">' +\n    '<input class=\"time\" type=\"time\" value=\"' + esc(v.time) + '\">' +\n    '<button class=\"rm\" type=\"button\" title=\"Remove this row\" aria-label=\"Remove this row\">&times;</button>';\n  d.querySelector('.rm').onclick = function () { d.remove(); if (!$('rows').children.length) addRow(); renumber(); };\n  d.querySelectorAll('input').forEach(function (i) { i.addEventListener('paste', onPaste); i.addEventListener('input', function () { i.classList.remove('bad'); renumber(); }); });\n  $('rows').appendChild(d); renumber();\n  return d;\n}\nfunction renumber() {\n  var rows = [].slice.call($('rows').querySelectorAll('.prow')), filled = 0;\n  rows.forEach(function (r, i) { r.querySelector('.num').textContent = (i + 1) + '.'; if (r.querySelector('.email').value.trim()) filled++; });\n  $('count').textContent = filled ? filled + ' patient' + (filled > 1 ? 's' : '') + ' ready' : '';\n}\nfunction clearMsgs() { [].slice.call(document.querySelectorAll('.rowmsg')).forEach(function (m) { m.remove(); }); }\n\n// Paste several lines (from Excel, Sheets or a list) and they become rows.\nfunction onPaste(e) {\n  var text = (e.clipboardData || window.clipboardData).getData('text');\n  if (!/[\\n\\t]/.test(text.trim()) && !/[,;].*@|@.*[,;]/.test(text)) return;\n  e.preventDefault();\n  var lines = text.split(/\\r?\\n/).map(function (l) { return l.trim(); }).filter(Boolean);\n  var parsed = lines.map(parseLine).filter(function (p) { return p.email || p.first; });\n  if (!parsed.length) return;\n  var start = e.target.closest('.prow');\n  var empty = !start.querySelector('.first').value.trim() && !start.querySelector('.email').value.trim();\n  if (empty) start.remove();\n  parsed.forEach(function (p) { addRow(p); });\n  [].slice.call($('rows').querySelectorAll('.prow')).forEach(function (r) {\n    if (!r.querySelector('.first').value.trim() && !r.querySelector('.email').value.trim() && $('rows').children.length > 1) r.remove();\n  });\n  renumber();\n}\nfunction parseLine(line) {\n  var parts = line.split(/\\t|,|;/).map(function (x) { return x.trim(); }).filter(Boolean), p = { first: '', email: '', date: '', time: '' };\n  parts.forEach(function (x) {\n    if (EMAIL.test(x)) p.email = x;\n    else if (/^\\d{4}-\\d{2}-\\d{2}$/.test(x)) p.date = x;\n    else if (/^\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}$/.test(x)) { var m = x.split('/'); var y = m[2].length === 2 ? '20' + m[2] : m[2]; p.date = y + '-' + ('0' + m[0]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }\n    else if (/^\\d{1,2}:\\d{2}\\s*(am|pm)?$/i.test(x)) p.time = to24(x);\n    else if (/^\\d{1,2}\\s*(am|pm)$/i.test(x)) p.time = to24(x.replace(/\\s*(am|pm)/i, ':00 $1'));\n    else if (!p.first && /[a-z]/i.test(x) && x.toLowerCase() !== 'name' && !/^(first|email|date|time)/i.test(x)) p.first = x.split(/\\s+/)[0];\n  });\n  return p;\n}\nfunction to24(t) {\n  var m = t.match(/^(\\d{1,2}):(\\d{2})\\s*(am|pm)?$/i); if (!m) return '';\n  var h = +m[1]; if (m[3]) { if (/pm/i.test(m[3]) && h < 12) h += 12; if (/am/i.test(m[3]) && h === 12) h = 0; }\n  return ('0' + h).slice(-2) + ':' + m[2];\n}\n\n$('addRow').onclick = function () { var r = addRow(); r.querySelector('.first').focus(); };\n$('submit').onclick = function () {\n  clearMsgs(); $('subMsg').className = 'msg';\n  var rows = [].slice.call($('rows').querySelectorAll('.prow')), list = [], bad = false;\n  rows.forEach(function (r) {\n    var v = { first: r.querySelector('.first').value.trim(), email: r.querySelector('.email').value.trim(),\n              date: r.querySelector('.date').value, time: r.querySelector('.time').value };\n    if (!v.first && !v.email && !v.date && !v.time) return;\n    if (!EMAIL.test(v.email)) { r.querySelector('.email').classList.add('bad'); bad = true; }\n    if (v.time && !v.date) { r.querySelector('.date').classList.add('bad'); bad = true; }\n    list.push({ row: r, v: v });\n  });\n  if (!list.length) return show('err', 'Add at least one patient.');\n  if (bad) return show('err', 'Please fix the boxes marked in red. Each patient needs a valid email, and a time needs a date.');\n  var b = $('submit'); b.disabled = true; b.textContent = 'Scheduling...';\n  google.script.run.withSuccessHandler(function (res) {\n    b.disabled = false; b.textContent = 'Schedule all';\n    var okCount = 0;\n    res.results.forEach(function (r, i) {\n      var row = list[i].row, m = document.createElement('div');\n      m.className = 'rowmsg ' + (r.ok ? 'ok' : 'err'); m.textContent = (r.ok ? '\u2713 ' : '') + r.message;\n      row.appendChild(m);\n      if (r.ok) { okCount++; row.dataset.done = '1'; }\n    });\n    show(okCount === list.length ? 'ok' : 'err', okCount + ' of ' + list.length + ' scheduled.' + (okCount < list.length ? ' See the notes in red.' : ''));\n    if (okCount) setTimeout(function () {\n      [].slice.call($('rows').querySelectorAll('.prow')).forEach(function (r) { if (r.dataset.done) r.remove(); });\n      if (!$('rows').children.length) addRow(); renumber(); loadList();\n    }, 2500);\n  }).withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Schedule all'; show('err', e.message); })\n    .addBatchFromPage(list.map(function (x) { return x.v; }));\n};\nfunction show(kind, text) { $('subMsg').className = 'msg ' + kind; $('subMsg').textContent = text; }\n\n// ---------- Dashboard ----------\n$('tAdd').onclick = function () { $('pAdd').style.display = ''; $('pDash').style.display = 'none'; this.className = 'tab on'; $('tDash').className = 'tab'; };\n$('tDash').onclick = function () { $('pAdd').style.display = 'none'; $('pDash').style.display = ''; this.className = 'tab on'; $('tAdd').className = 'tab'; loadList(); };\n[].slice.call(document.querySelectorAll('.chip')).forEach(function (c) {\n  c.onclick = function () { filter = c.dataset.f; [].slice.call(document.querySelectorAll('.chip')).forEach(function (x) { x.className = 'chip' + (x === c ? ' on' : ''); }); render(); };\n});\n\nfunction loadList() {\n  google.script.run.withSuccessHandler(function (r) {\n    data = r.rows;\n    $('who').textContent = 'Signed in as ' + r.user + (r.admin ? ' (sees all patients)' : ' (sees patients you added)');\n    $('sSched').textContent = r.counts.sched; $('sPend').textContent = r.counts.pend; $('sSent').textContent = r.counts.sent; $('sDone').textContent = r.counts.done;\n    $('adminLinks').innerHTML = r.admin ? 'Full report: <a href=\"' + esc(r.dashboard) + '\" target=\"_blank\" style=\"color:var(--green);font-weight:700\">open the dashboard sheet</a>' : '';\n    render();\n  }).withFailureHandler(function (e) { $('list').innerHTML = '<p class=\"empty\">' + esc(e.message) + '</p>'; }).listForPage();\n}\nfunction render() {\n  var rows = data.filter(function (x) { return filter === 'all' || x.group === filter; });\n  if (!rows.length) { $('list').innerHTML = '<p class=\"empty\">Nothing here yet.</p>'; return; }\n  var h = '<table><thead><tr><th>First name</th><th>Email</th><th>Email goes out / went out</th><th>Status</th><th></th></tr></thead><tbody>';\n  rows.forEach(function (x) {\n    h += '<tr data-t=\"' + x.token + '\"><td>' + esc(x.first) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.when) + '</td>' +\n      '<td><span class=\"pill ' + x.group + '\">' + esc(x.status) + '</span></td><td style=\"text-align:right;white-space:nowrap\">' +\n      (x.canEdit ? '<button class=\"sm\" type=\"button\" onclick=\"editRow(\\'' + x.token + '\\')\">Edit</button>' : '') +\n      (x.canCancel ? '<button class=\"sm red\" type=\"button\" onclick=\"cancelRow(\\'' + x.token + '\\', this)\">Cancel</button>' : '') + '</td></tr>';\n  });\n  $('list').innerHTML = h + '</tbody></table>';\n}\nfunction editRow(token) {\n  var x = data.filter(function (d) { return d.token === token; })[0], tr = document.querySelector('tr[data-t=\"' + token + '\"]');\n  tr.className = 'edit';\n  tr.innerHTML = '<td><input class=\"ef\" value=\"' + esc(x.first) + '\"></td><td><input class=\"ee\" type=\"email\" value=\"' + esc(x.email) + '\"></td>' +\n    '<td style=\"display:flex;gap:6px\"><input class=\"ed\" type=\"date\" value=\"' + esc(x.date) + '\"><input class=\"et\" type=\"time\" value=\"' + esc(x.time) + '\"></td>' +\n    '<td colspan=\"2\" style=\"text-align:right;white-space:nowrap\"><button class=\"sm\" type=\"button\" id=\"sv\">Save</button><button class=\"sm red\" type=\"button\" onclick=\"render()\">Back</button></td>';\n  tr.querySelector('#sv').onclick = function () {\n    var v = { first: tr.querySelector('.ef').value.trim(), email: tr.querySelector('.ee').value.trim(), date: tr.querySelector('.ed').value, time: tr.querySelector('.et').value };\n    this.disabled = true;\n    google.script.run.withSuccessHandler(function (r) { if (!r.ok) alertRow(tr, r.message); else loadList(); }).updateFromPage(token, v);\n  };\n}\nfunction alertRow(tr, msg) { var b = tr.querySelector('#sv'); if (b) b.disabled = false; var t = tr.querySelector('td:last-child'); t.insertAdjacentHTML('afterbegin', '<div style=\"color:var(--red);font-size:12px\">' + esc(msg) + '</div>'); }\nfunction cancelRow(token, btn) {\n  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Confirm cancel'; return; }\n  btn.disabled = true;\n  google.script.run.withSuccessHandler(loadList).cancelFromPage(token);\n}\n\naddRow(); addRow(); addRow();\nloadList();\n</script>\n</body>\n</html>\n";
