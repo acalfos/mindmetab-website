@@ -50,7 +50,7 @@ var Reviews = (function () {
   function askOwner(s, review, text, isNew) {
     var key = Core.makeToken();
     PropertiesService.getScriptProperties().setProperty('pending_' + review.reviewId, JSON.stringify({ k: key, text: text }));
-    var link = ScriptApp.getService().getUrl() + '?r=' + encodeURIComponent(review.reviewId) + '&k=' + key;
+    var link = (s.PUBLIC_URL || ScriptApp.getService().getUrl()) + '?r=' + encodeURIComponent(review.reviewId) + '&k=' + key;
     var n = Core.starsOf(review);
     MailApp.sendEmail({ to: s.OWNER_EMAIL, subject: (isNew ? 'New ' : '') + n + '-star Google review: your OK needed to reply',
       htmlBody: '<p>' + stars(n) + ' (' + n + ' of 5)</p>' +

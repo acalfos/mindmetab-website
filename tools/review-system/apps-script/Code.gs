@@ -14,6 +14,8 @@ var DEFAULTS = {
   OWNER_EMAIL: 'owner-email@example.com',
   REVIEW_URL: 'https://mindmetab.com/review.html',
   PREFS_URL: 'https://mindmetab.com/review-preferences.html',
+  PUBLIC_URL: 'https://script.google.com/macros/s/AKfycbwq0UxKC1ikUXe5qqSImpo5svrjxdfPUguumoedC69Y1R3cgCWdZEEshmJH_CPlYiPe/exec',
+  STAFF_URL: 'https://script.google.com/a/macros/mindmetab.com/s/AKfycbxDT5YQaD3i_v27x7ZxIXY5s-zSsqTjjF-eM8YKu_w5ptQVeRp1IQxWd7RL-wCIqyef/exec',
   LOGO_URL: 'https://mindmetab.com/images/logo.jpeg',
   SENDER_NAME: 'Mind & Metabolism',
   MAX_EMAILS: 2,                // first email + one follow-up
@@ -436,7 +438,8 @@ function weeklySummary() {
     '\n\nALL TIME\nPatients added: ' + m.total + '\nFirst emails: ' + m.initial + '\nFollow-ups: ' + m.followups +
     '\nSaid done: ' + m.done + '\nOpted out: ' + m.optout + '\nFailed or bounced: ' + m.failed +
     '\n\nSystem: ' + s.LAST_RESULT + ' (' + s.MODE + ' mode)\nReview monitoring: ' + (s.REVIEWS_STATUS || 'not checked') +
-    '\n\nDashboard: https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID +
+    '\n\nAdd patients: ' + s.STAFF_URL +
+    '\nDashboard: https://docs.google.com/spreadsheets/d/' + s.DASHBOARD_ID +
     '\n\nNo patient names or emails are included in this summary.';
   MailApp.sendEmail(s.OWNER_EMAIL, 'Weekly review report: ' + g.total + ' Google reviews, ' + g.last7 + ' new', body);
 }

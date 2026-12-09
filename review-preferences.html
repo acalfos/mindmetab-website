@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>Your Email Preferences | Mind &amp; Metabolism</title>
+<!-- Private page: no analytics, no tracking, no outside fonts. -->
+<style>
+:root{--green:#37725f;--gold:#f2b544;--cream:#f3efe8;--text:#1f2a27;--muted:#5c6b66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{background:#fff;max-width:520px;width:100%;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.06)}
+.top{padding:20px;text-align:center;border-bottom:1px solid #ece6dc}
+.top img{width:170px;height:auto}
+.hero{background:var(--green);color:#fff;padding:28px 28px 24px}
+.hero h1{margin:0 0 6px;font-family:Georgia,"Times New Roman",serif;font-weight:normal;font-size:26px;line-height:1.25}
+.hero p{margin:0;color:#e7f1ed;font-size:16px}
+.body{padding:26px 28px 30px;font-size:16px;line-height:1.6}
+button{display:block;width:100%;border:0;border-radius:100px;padding:15px 20px;font-size:16px;font-weight:700;cursor:pointer;background:var(--green);color:#fff}
+button.gold{background:var(--gold);color:var(--text)}
+button:disabled{opacity:.6;cursor:default}
+.muted{color:var(--muted);font-size:14px;margin-top:16px}
+a{color:var(--green);font-weight:600}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><a href="/"><img src="/images/logo.jpeg" alt="Mind &amp; Metabolism Wellness Clinic" /></a></div>
+  <div class="hero"><h1 id="h">Your email preferences</h1><p id="sub">Just one tap to confirm.</p></div>
+  <div class="body">
+    <div id="ask">
+      <p id="msg"></p>
+      <button id="go" type="button"></button>
+      <p class="muted">Nothing about your care changes either way.</p>
+    </div>
+    <div id="thanks" class="hide"><p id="thanksMsg"></p><p class="muted">Questions? Call us at <a href="tel:2535255536">(253) 525-5536</a>.</p></div>
+    <div id="bad" class="hide"><p>This link looks incomplete. If you'd like us to stop emailing you, just reply "stop" to any of our emails or call <a href="tel:2535255536">(253) 525-5536</a>.</p></div>
+  </div>
+</div>
+<script>
+(function () {
+  var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwq0UxKC1ikUXe5qqSImpo5svrjxdfPUguumoedC69Y1R3cgCWdZEEshmJH_CPlYiPe/exec';
+  var q = new URLSearchParams(location.search), t = q.get('t') || '', a = q.get('a') || '';
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); };
+  if (!/^[a-f0-9]{32}$/.test(t) || (a !== 'done' && a !== 'stop')) {
+    $('ask').className = 'hide'; $('bad').className = ''; return;
+  }
+  if (a === 'done') {
+    $('h').textContent = 'Thank you so much';
+    $('sub').textContent = 'Did you already leave a review?';
+    $('msg').textContent = 'Tap below and we’ll stop sending review reminders.';
+    $('go').textContent = 'Yes, I left a review'; $('go').className = 'gold';
+  } else {
+    $('h').textContent = 'Stop review emails';
+    $('sub').textContent = 'No problem at all.';
+    $('msg').textContent = 'Tap below and we won’t ask you for a review again.';
+    $('go').textContent = 'Stop these emails';
+  }
+  $('go').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = 'One moment…';
+    fetch(ENDPOINT + '?t=' + t + '&a=' + a, { method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { done(j && j.ok); })
+      .catch(function () { done(false); });
+  };
+  function done(okay) {
+    $('ask').className = 'hide'; $('thanks').className = '';
+    $('thanksMsg').textContent = okay
+      ? (a === 'done' ? 'Thank you for taking the time. It truly means a lot to our team. You won’t get any more reminders.'
+                      : 'Done. You won’t receive any more review emails from us.')
+      : 'Something went wrong on our end. Please reply “stop” to our email or call us and we’ll take care of it.';
+  }
+})();
+</script>
+</body>
+</html>
