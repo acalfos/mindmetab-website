@@ -10,8 +10,8 @@
 
 var DEFAULTS = {
   MODE: 'TEST',                 // TEST: every email goes to TEST_RECIPIENT with a fake name. LIVE: real patients. PAUSED: nothing sent.
-  TEST_RECIPIENT: 'owner-email@example.com',
-  OWNER_EMAIL: 'owner-email@example.com',
+  TEST_RECIPIENT: '',            // set in the private Settings tab
+  OWNER_EMAIL: '',               // set in the private Settings tab
   REVIEW_URL: 'https://mindmetab.com/review.html',
   PREFS_URL: 'https://mindmetab.com/review-preferences.html',
   PUBLIC_URL: 'https://script.google.com/macros/s/AKfycbwq0UxKC1ikUXe5qqSImpo5svrjxdfPUguumoedC69Y1R3cgCWdZEEshmJH_CPlYiPe/exec',
@@ -27,7 +27,7 @@ var DEFAULTS = {
   AUTO_REPLY_REVIEWS: 'YES',    // 4 and 5 star reviews get a reply automatically. 1 to 3 star replies wait for the owner's tap.
   ADMINS: 'info@mindmetab.com, info@calfosholdings.com', // see every patient on the staff page
   AUTHORIZED_USERS: '',          // optional: only these practice accounts may use the staff page (blank = any @mindmetab.com account)
-  PREVIEW_RECIPIENTS: 'owner-email@example.com, calfose@mindmetab.com', // who gets sample emails
+  PREVIEW_RECIPIENTS: '',        // who gets sample emails (set in the private Settings tab)
   UPLOAD_FOLDER_ID: '',
   DASHBOARD_ID: '',
   GBP_LOCATION: '',
@@ -123,13 +123,19 @@ function run() {
 // ---------- Adding patients ----------
 function addPeople_(people, source, addedBy) {
   if (!people.length) return 0;
-  var pat = ss_().getSheetByName(TAB.PATIENTS);
-  var res = Core.enroll(people, pat.getDataRange().getValues().slice(1), new Date(), Core.makeToken);
+  var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
+  var res = Core.enroll(people, data.slice(1), new Date(), Core.makeToken);
   var rows = res.rows.map(function (r) { return r.concat([addedBy || source]); });
   if (rows.length) pat.getRange(pat.getLastRow() + 1, 1, rows.length, P_HEAD.length).setValues(rows);
   rows.forEach(function (r) { log_(r[1], r[4] === STATUS.SKIPPED ? 'skipped' : 'added', source + (r[8] ? ', ' + r[8] : '')); });
+  res.revive.forEach(function (v) {                         // re-added after a cancel (nothing was ever sent)
+    var r = data[v.index + 1];
+    r[2] = v.first || r[2]; r[3] = new Date(); r[4] = STATUS.QUEUED; r[7] = v.next; r[8] = v.note; r[9] = addedBy || source;
+    pat.getRange(v.index + 2, 1, 1, P_HEAD.length).setValues([r]);
+    log_(r[1], 'added', source + ', re-added after cancel');
+  });
   if (res.duplicates) log_('', 'duplicates_ignored', res.duplicates + ' from ' + source);
-  return rows.length;
+  return rows.length + res.revive.length;
 }
 
 function importTab_() {
@@ -289,7 +295,7 @@ function addBatchFromPage(rows) {
       if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
       var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
       var n = addPeople_([{ email: email, first: Core.firstName(v.first, ''), when: w.when }], 'staff page', user);
-      if (!n) return { ok: false, message: 'Already in the system, so they won\'t be emailed again.' };
+      if (!n) return { ok: false, message: 'Already emailed before, so they won\'t be emailed again.' };
       return { ok: true, message: w.when ? 'Scheduled for ' + fmt_(w.when) + '.' : 'Will go out at the next sending time.' };
     });
     return { results: results };
@@ -314,7 +320,7 @@ function listForPage() {
     if (group === 'sched') counts.sched++; if (group === 'pend') counts.pend++;
     rows.push({ token: r[1], first: r[2] || '', email: r[0], when: when, status: status, group: group,
       date: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'yyyy-MM-dd') : '', time: next ? Utilities.formatDate(next, 'America/Los_Angeles', 'HH:mm') : '',
-      canEdit: st === STATUS.QUEUED, canCancel: st === STATUS.QUEUED || st === STATUS.ACTIVE });
+      canEdit: st === STATUS.QUEUED, canCancel: st === STATUS.QUEUED });
   });
   rows.reverse();
   return { user: user, admin: admin, counts: counts, rows: rows.slice(0, 300),
@@ -332,7 +338,7 @@ function updateFromPage(token, v) {
       if (data[i][4] !== STATUS.QUEUED) return { ok: false, message: 'This email already went out, so it can\'t be edited. You can still cancel the reminder.' };
       var email = String(v.email || '').trim().toLowerCase();
       if (!EMAIL_OK.test(email)) return { ok: false, message: 'Email doesn\'t look right.' };
-      for (var j = 1; j < data.length; j++) if (j !== i && String(data[j][0]).toLowerCase() === email) return { ok: false, message: 'That email is already in the system.' };
+      for (var j = 1; j < data.length; j++) if (j !== i && String(data[j][0]).toLowerCase() === email && !(data[j][4] === STATUS.CANCELLED && !(Number(data[j][5]) > 0))) return { ok: false, message: 'That email is already in the system.' };
       var w = whenFrom_(v); if (!w.ok) return { ok: false, message: w.msg };
       data[i][0] = email; data[i][2] = Core.firstName(v.first, '');
       data[i][7] = w.when || new Date(); data[i][8] = w.when ? Core.SCHEDULED : '';
@@ -347,7 +353,7 @@ function updateFromPage(token, v) {
 function cancelFromPage(token) {
   var user = requireStaff_();
   var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) if (data[i][1] === token && canTouch_(data[i], user) && (data[i][4] === STATUS.QUEUED || data[i][4] === STATUS.ACTIVE)) {
+  for (var i = 1; i < data.length; i++) if (data[i][1] === token && canTouch_(data[i], user) && data[i][4] === STATUS.QUEUED && !(Number(data[i][5]) > 0)) {
     data[i][4] = STATUS.CANCELLED; data[i][7] = ''; data[i][8] = 'Cancelled by ' + user;
     pat.getRange(i + 1, 1, 1, P_HEAD.length).setValues([data[i]]);
     log_(token, 'cancelled', 'staff page');
@@ -455,4 +461,12 @@ function goLive() {
   setSetting_('MODE', 'LIVE');
   updateDashboard_(null);
   return 'Removed ' + removed + ' test patients. MODE = LIVE';
+}
+
+// ---------- One-time cleanup: remove entries that were cancelled before any email went out ----------
+function clearCancelledUnsent() {
+  var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues(), n = 0;
+  for (var i = data.length - 1; i >= 1; i--) if (data[i][4] === STATUS.CANCELLED && !(Number(data[i][5]) > 0)) { pat.deleteRow(i + 1); n++; }
+  updateDashboard_(null);
+  return 'Removed ' + n;
 }

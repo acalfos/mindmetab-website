@@ -78,6 +78,8 @@ const dashVal = label => (books.DASH.getSheetByName('Dashboard').v.find(r => r[0
 const hour = h => { clock = new Date(clock.getTime() + h * 3600000); return ctx.run(); };
 
 ok(ctx.setup() === 'Setup done', 'setup');
+ctx.setSetting_('TEST_RECIPIENT', 'owner.test@example.org'); ctx.setSetting_('OWNER_EMAIL', 'owner.test@example.org');
+ctx.setSetting_('PREVIEW_RECIPIENTS', 'owner.test@example.org, provider.test@example.org');
 
 // 1) Owner types two patients, and drops a CSV of 30 (one overlaps)
 tab('Add Patients').appendRow(['Jane Test', 'jane.test@example.com']);
@@ -88,7 +90,7 @@ let r = ctx.run();
 ok(/added 31, sent 25/.test(r), 'first hour: 31 unique added, 25 sent (daily cap): ' + r);
 ok(processed.includes('patients.csv'), 'uploaded file moved to Processed');
 ok(tab('Add Patients').v.slice(1).every(x => x.join('') === ''), 'typed list cleared after import');
-ok(sent.every(m => m.to === 'owner-email@example.com' && m.subj === '[TEST] Thank you from Mind & Metabolism'), 'TEST mode: only to owner test inbox');
+ok(sent.every(m => m.to === 'owner.test@example.org' && m.subj === '[TEST] Thank you from Mind & Metabolism'), 'TEST mode: only to owner test inbox');
 ok(sent.every(m => m.o.htmlBody.includes('Hi Taylor,') && !/Person\d|Jane/.test(m.o.htmlBody)), 'TEST mode: fake name only');
 r = hour(1); ok(/sent 0/.test(r), 'cap holds for the rest of the day: ' + r);
 
@@ -210,11 +212,20 @@ activeUser = 'info@mindmetab.com';
 const LA = ctx.listForPage();
 ok(LA.admin && LA.rows.length > 30 && LA.dashboard, 'admin sees all patients');
 ok(ctx.cancelFromPage(nt[1]) && P().find(p => p[1] === nt[1])[4] === 'Cancelled', 'admin can cancel');
+// re-adding a cancelled patient (nothing sent yet) works, and reuses the same row
+let ra = ctx.addBatchFromPage([{ first: 'NoTime', email: 'notime.test@example.com', date: '2027-02-20', time: '09:30' }]).results[0];
+ok(ra.ok && P().filter(p => p[0] === 'notime.test@example.com').length === 1 && P().find(p => p[0] === 'notime.test@example.com')[4] === 'Queued', 're-add after cancel works, no duplicate row');
+ok(ctx.cancelFromPage(nt[1]), 'cancel again');
+// after an email is sent, cancel is not allowed and the email can't be re-added
+const sentRow = P().find(p => Number(p[5]) > 0);
+ok(!ctx.cancelFromPage(sentRow[1]), 'cannot cancel after the email went out');
+ok(!ctx.addBatchFromPage([{ first: 'X', email: sentRow[0] }]).results[0].ok, 'already-emailed person cannot be re-added');
+ok(ctx.listForPage().rows.filter(r => r.canCancel).every(r => r.group === 'sched' || r.group === 'pend') && ctx.listForPage().rows.filter(r => /Reminder/.test(r.status)).every(r => !r.canCancel), 'no Cancel button once sent');
 // authorized-users list
 ctx.setSetting_('AUTHORIZED_USERS', 'dr.provider@mindmetab.com');
 activeUser = 'other.provider@mindmetab.com'; threw = false; try { ctx.listForPage(); } catch (e) { threw = true; }
 ok(threw, 'only listed providers allowed when a list is set');
-activeUser = 'dr.provider@mindmetab.com'; ok(ctx.listForPage().rows.length === 3, 'listed provider allowed');
+activeUser = 'dr.provider@mindmetab.com'; ok(ctx.listForPage().rows.length === 2, 'listed provider allowed (re-added row now belongs to admin)');
 ctx.setSetting_('AUTHORIZED_USERS', '');
 // sending
 clock = new Date('2027-02-09T19:00:00Z'); ctx.run();

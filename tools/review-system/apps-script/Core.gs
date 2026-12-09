@@ -80,20 +80,30 @@ var Core = (function () {
     return out;
   }
 
-  /** New patient rows. An email already in the system is never added twice, even after opt-out. */
+  /** New patient rows. An email that was already emailed (or opted out) is never added again.
+   *  An email that was cancelled before anything was sent can be added again: that row is reused. */
   function enroll(people, ledger, now, tokenFn) {
-    var seen = {}, out = [], dup = 0;
-    ledger.forEach(function (r) { seen[String(r[0]).toLowerCase()] = 1; });
+    var seen = {}, out = [], dup = 0, revive = [];
+    ledger.forEach(function (r, i) {
+      var e = String(r[0]).toLowerCase();
+      seen[e] = (r[4] === S.CANCELLED && !(Number(r[5]) > 0)) ? { revive: i } : 1;
+    });
     people.forEach(function (p) {
-      if (seen[p.email]) { dup++; return; }
+      var hit = seen[p.email];
+      if (hit && hit.revive !== undefined) {
+        var sched = p.when && p.when.getTime() > now.getTime();
+        revive.push({ index: hit.revive, first: p.first, next: sched ? p.when : now, note: sched ? SCHEDULED : '' });
+        seen[p.email] = 1; return;
+      }
+      if (hit) { dup++; return; }
       var ok = EMAIL_RE.test(p.email);
       if (p.email) seen[p.email] = 1;
       if (!p.email) return;
-      var sched = ok && p.when && p.when.getTime() > now.getTime();
-      out.push([p.email, tokenFn(), p.first, now, ok ? S.QUEUED : S.SKIPPED, 0, '', ok ? (sched ? p.when : now) : '',
-                ok ? (sched ? SCHEDULED : '') : 'Email looks invalid']);
+      var sched2 = ok && p.when && p.when.getTime() > now.getTime();
+      out.push([p.email, tokenFn(), p.first, now, ok ? S.QUEUED : S.SKIPPED, 0, '', ok ? (sched2 ? p.when : now) : '',
+                ok ? (sched2 ? SCHEDULED : '') : 'Email looks invalid']);
     });
-    return { rows: out, duplicates: dup };
+    return { rows: out, duplicates: dup, revive: revive };
   }
 
   /** Who gets an email now. Follow-ups first, then first emails, oldest first, up to the daily room left. */
