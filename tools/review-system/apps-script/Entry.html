@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--green:#37725f;--gold:#f2b544;--page:#faf6ef;--mint:#eef6f2;--sand:#fdf3e1;--ink:#24302c;--body:#3d4a45;--muted:#6b7873;--line:#efe8dc;--red:#b4432f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px}
+.wrap{max-width:720px;margin:0 auto;padding:24px 16px 48px}
+.top{text-align:center;padding:8px 0 18px}
+.top img{width:180px;height:auto}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:normal;color:var(--green);font-size:28px;margin:6px 0 4px;text-align:center}
+.sub{text-align:center;color:var(--muted);margin:0 0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}
+.card h2{font-size:18px;margin:0 0 14px;color:var(--ink)}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px;color:var(--body)}
+input[type=text],input[type=email],input[type=datetime-local]{width:100%;padding:12px 14px;border:1.5px solid #ddd6ca;border-radius:12px;font-size:16px;background:#fff;color:var(--ink)}
+input:focus{outline:none;border-color:var(--green)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+.choice{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.choice label{margin:0;font-weight:500;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid #ddd6ca;border-radius:100px;cursor:pointer}
+.choice input{accent-color:var(--green)}
+.choice label:has(input:checked){border-color:var(--green);background:var(--mint)}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+button{border:0;border-radius:100px;padding:14px 26px;font-size:16px;font-weight:700;cursor:pointer;background:var(--gold);color:var(--ink);margin-top:18px}
+button.secondary{background:#fff;border:1.5px solid var(--green);color:var(--green);padding:8px 14px;font-size:13px;margin:0}
+button:disabled{opacity:.55;cursor:default}
+.msg{margin-top:14px;padding:12px 14px;border-radius:12px;font-size:15px;display:none}
+.msg.ok{display:block;background:var(--mint);color:#24503f}
+.msg.err{display:block;background:#fbe9e5;color:var(--red)}
+.note{background:var(--sand);border-radius:14px;padding:14px 16px;font-size:14px;color:var(--body);margin-bottom:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;background:var(--mint);color:#24503f}
+.pill.wait{background:var(--sand);color:#7a5a12}
+.pill.off{background:#eee;color:#666}
+.drop{border:2px dashed #d8cfbf;border-radius:14px;padding:18px;text-align:center;color:var(--muted)}
+.links{text-align:center;font-size:14px}
+.links a{color:var(--green);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><img src="https://mindmetab.com/images/logo.jpeg" alt="Mind &amp; Metabolism"></div>
+  <h1>Add a patient</h1>
+  <p class="sub">Enter a name and email. We'll handle the rest.</p>
+
+  <div class="note"><strong>Adults only (18 and older).</strong> Each patient gets at most two emails: a thank-you and one gentle reminder 7 days later. Anyone already added is never emailed twice.</div>
+
+  <div class="card">
+    <h2>One patient</h2>
+    <div class="row">
+      <div><label for="name">Name</label><input type="text" id="name" placeholder="Jane Smith" autocomplete="off"></div>
+      <div><label for="email">Email</label><input type="email" id="email" placeholder="jane@email.com" autocomplete="off"></div>
+    </div>
+    <label>When should the email go out?</label>
+    <div class="choice">
+      <label><input type="radio" name="when" value="now" checked> Next sending time</label>
+      <label><input type="radio" name="when" value="pick"> Pick a date and time</label>
+    </div>
+    <div id="pickBox" style="display:none">
+      <label for="dt">Send on</label>
+      <input type="datetime-local" id="dt">
+      <p class="hint">Tip: pick a time after their appointment. Example: appointment Thursday at 2 PM, choose Thursday 5 PM.</p>
+    </div>
+    <button id="addBtn" type="button">Add patient</button>
+    <div id="addMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Many patients (Excel or CSV)</h2>
+    <p class="hint" style="margin-top:0">Columns: Name, Email, and optional "Send on". The file is saved in your Mind &amp; Metabolism Google Drive.</p>
+    <div class="drop"><input type="file" id="file" accept=".xlsx,.xls,.csv"></div>
+    <button id="upBtn" type="button">Upload list</button>
+    <div id="upMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Recently added</h2>
+    <div id="recent"><p class="hint">Loading...</p></div>
+  </div>
+
+  <p class="links"><a id="dash" href="#" target="_blank">Open the dashboard</a></p>
+</div>
+
+<script>
+var $ = function (id) { return document.getElementById(id); };
+document.querySelectorAll('input[name=when]').forEach(function (r) {
+  r.onchange = function () { $('pickBox').style.display = this.value === 'pick' && this.checked ? 'block' : 'none'; };
+});
+function show(el, ok, text) { el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; }
+
+$('addBtn').onclick = function () {
+  var b = this, pick = document.querySelector('input[name=when]:checked').value === 'pick';
+  var data = { name: $('name').value.trim(), email: $('email').value.trim(), when: pick ? $('dt').value : '' };
+  if (!data.email) return show($('addMsg'), false, 'Please enter an email address.');
+  if (pick && !data.when) return show($('addMsg'), false, 'Please pick a date and time, or choose "Next sending time".');
+  b.disabled = true; b.textContent = 'Adding...';
+  google.script.run.withSuccessHandler(function (r) {
+    b.disabled = false; b.textContent = 'Add patient';
+    show($('addMsg'), r.ok, r.message);
+    if (r.ok) { $('name').value = ''; $('email').value = ''; $('dt').value = ''; loadRecent(); $('name').focus(); }
+  }).withFailureHandler(function (e) {
+    b.disabled = false; b.textContent = 'Add patient'; show($('addMsg'), false, e.message);
+  }).addFromPage(data);
+};
+
+$('upBtn').onclick = function () {
+  var f = $('file').files[0], b = this;
+  if (!f) return show($('upMsg'), false, 'Choose a file first.');
+  if (f.size > 5 * 1024 * 1024) return show($('upMsg'), false, 'That file is too large (max 5 MB).');
+  b.disabled = true; b.textContent = 'Uploading...';
+  var rd = new FileReader();
+  rd.onload = function () {
+    google.script.run.withSuccessHandler(function (r) {
+      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), r.ok, r.message); $('file').value = ''; loadRecent();
+    }).withFailureHandler(function (e) {
+      b.disabled = false; b.textContent = 'Upload list'; show($('upMsg'), false, e.message);
+    }).uploadFromPage(f.name, f.type, String(rd.result).split(',')[1]);
+  };
+  rd.readAsDataURL(f);
+};
+
+function loadRecent() {
+  google.script.run.withSuccessHandler(function (r) {
+    $('dash').href = r.dashboard;
+    if (!r.rows.length) { $('recent').innerHTML = '<p class="hint">No patients added yet.</p>'; return; }
+    var h = '<table><tr><th>Name</th><th>Email</th><th>Email goes out</th><th>Status</th><th></th></tr>';
+    r.rows.forEach(function (x) {
+      var cls = /Queued|Waiting/.test(x.status) ? 'wait' : /Opted|Bounced|Failed|Skipped|Cancelled/.test(x.status) ? 'off' : '';
+      h += '<tr><td>' + esc(x.first) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.when) + '</td><td><span class="pill ' + cls + '">' + esc(x.status) + '</span></td><td>' +
+        (x.canCancel ? '<button class="secondary" onclick="cancelOne(\'' + x.token + '\', this)">Cancel</button>' : '') + '</td></tr>';
+    });
+    $('recent').innerHTML = h + '</table>';
+  }).withFailureHandler(function (e) { $('recent').innerHTML = '<p class="hint">' + esc(e.message) + '</p>'; }).recentForPage();
+}
+function cancelOne(token, btn) {
+  btn.disabled = true;
+  google.script.run.withSuccessHandler(loadRecent).cancelFromPage(token);
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+loadRecent();
+</script>
+</body>
+</html>
