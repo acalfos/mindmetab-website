@@ -443,3 +443,16 @@ function weeklySummary() {
     '\n\nNo patient names or emails are included in this summary.';
   MailApp.sendEmail(s.OWNER_EMAIL, 'Weekly review report: ' + g.total + ' Google reviews, ' + g.last7 + ' new', body);
 }
+
+// ---------- Go live: remove synthetic test patients (example.com) and switch MODE to LIVE ----------
+function goLive() {
+  var pat = ss_().getSheetByName(TAB.PATIENTS), data = pat.getDataRange().getValues(), tokens = {}, removed = 0;
+  for (var i = data.length - 1; i >= 1; i--) {
+    if (/@example\.com$/i.test(String(data[i][0]))) { tokens[data[i][1]] = 1; pat.deleteRow(i + 1); removed++; }
+  }
+  var lg = ss_().getSheetByName(TAB.LOG), lv = lg.getDataRange().getValues();
+  for (var j = lv.length - 1; j >= 1; j--) if (tokens[lv[j][1]]) lg.deleteRow(j + 1);
+  setSetting_('MODE', 'LIVE');
+  updateDashboard_(null);
+  return 'Removed ' + removed + ' test patients. MODE = LIVE';
+}
