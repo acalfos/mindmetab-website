@@ -184,14 +184,12 @@ function sendDue_(s) {
   var pt = Utilities.formatDate(now, 'America/Los_Angeles', 'u H').split(' ');
   var plan = Core.plan(data.slice(1), now, s, s.DAILY_LIMIT - sentToday_(), Core.inSendWindow(Number(pt[0]), Number(pt[1]), s));
   if (!plan.length) return 0;
-  var logo = null;
-  try { logo = UrlFetchApp.fetch(s.LOGO_URL).getBlob().setName('logo.jpeg'); } catch (e) {}
+  var sig = signature_();
   var sent = 0;
   plan.forEach(function (p) {
     var row = data[p.index + 1], test = s.MODE !== 'LIVE';
-    var mail = Templates.build(p.kind, test ? 'Taylor' : row[2], row[1], s);
+    var mail = Templates.build(p.kind, test ? 'Taylor' : row[2], row[1], s, sig);
     var opts = { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com' };
-    if (logo) opts.inlineImages = { logo: logo };
     try {
       GmailApp.sendEmail(test ? s.TEST_RECIPIENT : row[0], (test ? '[TEST] ' : '') + mail.subject, mail.text, opts);
       pat.getRange(p.index + 2, 1, 1, P_HEAD.length).setValues([Core.afterSend(row, now, s)]);
@@ -363,18 +361,32 @@ function cancelFromPage(token) {
 }
 
 // ---------- Sample emails (sent by this script, so links behave exactly like real ones) ----------
-function sendSamplePreview() {
-  var s = getSettings_(), to = listOf_(s.PREVIEW_RECIPIENTS);
-  var logo = UrlFetchApp.fetch(s.LOGO_URL).getBlob().setName('logo.jpeg');
+// The sending account's live Gmail signature (needs the Gmail advanced service). Falls back to a plain one if unreadable.
+function signature_() {
+  try {
+    var me = Session.getEffectiveUser().getEmail();
+    var html = Gmail.Users.Settings.SendAs.get('me', me).signature;
+    if (html) return { html: html, text: Templates.sigText(html) };
+  } catch (e) {}
+  return null;
+}
+
+function sendSamplesTo_(to) {
+  var s = getSettings_(), sig = signature_();
   ['initial', 'followup'].forEach(function (kind) {
-    var mail = Templates.build(kind, 'Taylor', '0123456789abcdef0123456789abcdef', s);
+    var mail = Templates.build(kind, 'Taylor', '0123456789abcdef0123456789abcdef', s, sig);
     to.forEach(function (addr) {
       GmailApp.sendEmail(addr, '[SAMPLE] ' + mail.subject, mail.text,
-        { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com', inlineImages: { logo: logo } });
+        { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com' });
     });
   });
   return 'Sent samples to ' + to.join(', ');
 }
+
+function sendSamplePreview() { return sendSamplesTo_(listOf_(getSettings_().PREVIEW_RECIPIENTS)); }
+
+// Samples to the owner's private test address only.
+function sendSampleToOwner() { return sendSamplesTo_([getSettings_().TEST_RECIPIENT]); }
 
 function recordChoice_(token, action) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);

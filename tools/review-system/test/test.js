@@ -88,7 +88,7 @@ const banned = /adhd|depress|anxiety|bipolar|therapy|psychiatr|prescri|treatment
   ok(e.html.includes('Jane&lt;b&gt;'), k + ': name escaped');
   ok(!/<img[^>]+src="http/i.test(e.html) && !/utm_|pixel|track/i.test(e.html), k + ': no tracking');
   ok(/optional/.test(e.html) && /public/.test(e.html) && /initials or a nickname/.test(e.html) && e.html.includes('support.google.com/maps/answer/15294714'), k + ': voluntary, public, initials tip');
-  ok(!/#1f2a27;" bgcolor|bgcolor="#37725f" style="background-color:#37725f;padding/.test(e.html), k + ': no dark blocks');
+  ok(!/<table/i.test(e.html) && !/inlineImages/.test(e.html), k + ": plain email, no design");
 });
 ok(Templates.build('followup', 'A', 'f'.repeat(32), s).text.includes('only reminder'), 'follow-up says it is the only reminder');
 
