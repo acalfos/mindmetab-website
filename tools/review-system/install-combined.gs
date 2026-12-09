@@ -278,7 +278,7 @@ var Templates = (function () {
   // Turns a Gmail signature (HTML) into readable plain text, one line per line.
   function sigText(html) {
     return String(html || '')
-      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|tr|li|h\d)>/gi, '\n')
+      .replace(/<br\b[^>]*>/gi, '\n').replace(/<\/(div|p|tr|li|h\d)>/gi, '\n')
       .replace(/<[^>]+>/g, '')
       .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
       .split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean).join('\n');
