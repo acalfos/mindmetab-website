@@ -42,7 +42,7 @@ function sendFacilityDrafts() {
       '<p style="margin:0 0 16px;">Elizabeth Calfos, DNP, PMHNP-BC</p>' +
       '<div>' + sigHtml + '</div>' +
       (i < 3 ? '<p style="margin:16px 0 0;font-size:12px;color:#777;">' + OPT + '</p>' : '') + '</div>';
-    var text = paras.map(function (p) { return p.replace(/<br>/g, '\n').replace('LINK', LINK); }).join('\n\n') +
+    var text = paras.map(function (p) { return p.replace(/<br>/g, '\n').replace(/&amp;/g, '&').replace('LINK', LINK); }).join('\n\n') +
       '\n\nElizabeth Calfos, DNP, PMHNP-BC\n\n' + sigText + (i < 3 ? '\n\n' + OPT : '');
     GmailApp.sendEmail(to, m[0] + m[1], text, { htmlBody: html, name: 'Elizabeth Calfos | Mind & Metabolism', replyTo: 'info@mindmetab.com' });
   });
