@@ -184,12 +184,13 @@ function sendDue_(s) {
   var pt = Utilities.formatDate(now, 'America/Los_Angeles', 'u H').split(' ');
   var plan = Core.plan(data.slice(1), now, s, s.DAILY_LIMIT - sentToday_(), Core.inSendWindow(Number(pt[0]), Number(pt[1]), s));
   if (!plan.length) return 0;
-  var sig = signature_();
+  var sig = signature_(), logo = logo_();
   var sent = 0;
   plan.forEach(function (p) {
     var row = data[p.index + 1], test = s.MODE !== 'LIVE';
     var mail = Templates.build(p.kind, test ? 'Taylor' : row[2], row[1], s, sig);
     var opts = { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com' };
+    if (logo) opts.inlineImages = { logo: logo };
     try {
       GmailApp.sendEmail(test ? s.TEST_RECIPIENT : row[0], (test ? '[TEST] ' : '') + mail.subject, mail.text, opts);
       pat.getRange(p.index + 2, 1, 1, P_HEAD.length).setValues([Core.afterSend(row, now, s)]);
@@ -371,13 +372,18 @@ function signature_() {
   return null;
 }
 
+function logo_() {
+  try { return UrlFetchApp.fetch(getSettings_().LOGO_URL).getBlob().setName('logo.jpeg'); } catch (e) { return null; }
+}
+
 function sendSamplesTo_(to) {
-  var s = getSettings_(), sig = signature_();
+  var s = getSettings_(), sig = signature_(), logo = logo_();
   ['initial', 'followup'].forEach(function (kind) {
     var mail = Templates.build(kind, 'Taylor', '0123456789abcdef0123456789abcdef', s, sig);
     to.forEach(function (addr) {
-      GmailApp.sendEmail(addr, '[SAMPLE] ' + mail.subject, mail.text,
-        { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com' });
+      var o = { name: s.SENDER_NAME, htmlBody: mail.html, replyTo: 'info@mindmetab.com' };
+      if (logo) o.inlineImages = { logo: logo };
+      GmailApp.sendEmail(addr, '[SAMPLE] ' + mail.subject, mail.text, o);
     });
   });
   return 'Sent samples to ' + to.join(', ');

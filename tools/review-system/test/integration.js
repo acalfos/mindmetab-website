@@ -237,7 +237,7 @@ clock = new Date('2027-02-12T02:40:00Z'); ctx.run();      // Thu Feb 11, 6:40 PM
 ok(P().find(p => p[0] === 'thu2.test@example.com')[5] === 1, 'Thursday patient emailed after 6:30 PM Thursday');
 // samples
 const before2 = sent.length; ctx.sendSamplePreview();
-ok(sent.slice(before2).every(m => m.o.htmlBody.includes('Fax: 206-210-6572') && !m.o.inlineImages), 'samples: plain, live Gmail signature');
+ok(sent.slice(before2).every(m => m.o.htmlBody.includes('Fax: 206-210-6572') && m.o.inlineImages), 'samples: logo + live Gmail signature');
 const samples = sent.slice(before2);
 ok(samples.length === 4 && samples.every(m => /^\[SAMPLE\]/.test(m.subj)) && new Set(samples.map(m => m.to)).size === 2, 'samples: 2 emails to each of 2 addresses');
 
