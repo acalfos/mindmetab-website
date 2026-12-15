@@ -17,9 +17,9 @@ The weekly automation takes the first unchecked topic, writes it, and checks it 
 - [x] What medication management visits are actually like
 - [x] PTSD after a car accident or medical event
 - [x] OCD is not just being neat: common types people don't recognize
+- [x] Sleep and mental health: why insomnia is often the first sign
 
 ## Up next
-- [ ] Sleep and mental health: why insomnia is often the first sign
 - [ ] Switching psychiatric providers without a gap in medication
 - [ ] Telehealth psychiatry in rural Washington: how it works
 - [ ] Adult ADHD and work: when to get evaluated
