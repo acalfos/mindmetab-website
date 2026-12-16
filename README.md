@@ -17,3 +17,6 @@ Both Google Forms (contact and referral, owned by info@mindmetab.com) have a req
 
 ## Booking flow (changed Nov 23, 2026)
 Every Book Now button goes to `book.html`, not to AdvancedMD online scheduling (it showed patients "online scheduling is currently unavailable"). The page collects name, date of birth, phone, email (required), address, insurance plan, member ID, visit type and reason, and sends it to the same HIPAA-covered contact Google Form. Plan and member ID arrive in the "Insurance Plan" answer; date of birth, address, visit type and reason arrive in the "How Can We Help?" answer, starting with "BOOKING REQUEST". Staff call the patient to schedule and enter them into AdvancedMD by hand. New pages and articles should link Book Now to `/book.html`.
+
+## Bing IndexNow (added Dec 15, 2026)
+`5a92b41577098ee5355819034781a3dc.txt` is the IndexNow key; do not delete or edit it. On every push that changes a public page, `.github/workflows/indexnow.yml` runs `tools/indexnow.py`, which tells Bing (and other IndexNow engines) which pages changed. Only pages listed in `sitemap.xml` are sent. Run the workflow by hand to resubmit every page.

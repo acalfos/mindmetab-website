@@ -1,0 +1,27 @@
+name: Notify Bing of updated pages (IndexNow)
+
+on:
+  push:
+    branches: [main]
+    paths: ["**.html", "sitemap.xml"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "all = submit every page in the sitemap"
+        default: all
+
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Submit changed pages
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python3 tools/indexnow.py all
+          else
+            python3 tools/indexnow.py changed "${{ github.event.before }}" "${{ github.sha }}"
+          fi
