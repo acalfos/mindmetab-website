@@ -1,5 +1,22 @@
 [
   {
+    "slug": "switching-psychiatric-providers-without-medication-gap",
+    "title": "Switching Psychiatric Providers Without a Medication Gap",
+    "description": "Changing psychiatric providers? How to plan the handoff, what to bring, and how to avoid running out of medication between visits.",
+    "tag": "Medication Management",
+    "summary": "How to change prescribers without running out of medication.",
+    "date": "2026-12-22",
+    "read_minutes": 4,
+    "services": [
+      "medication-management",
+      "psychiatric-evaluation",
+      "telehealth",
+      "insurance"
+    ],
+    "reviewed_by": "",
+    "gbp_post": "Changing psychiatric providers is common, but the gap between your last refill and your first new appointment can be stressful. Our new article explains how to plan the handoff, what to bring to a new provider, and why it's worth calling before you run out. Telehealth visits are available for teens and adults anywhere in Washington."
+  },
+  {
     "slug": "insomnia-first-sign-mental-health",
     "title": "Sleep and Mental Health: Why Insomnia Is Often the First Sign",
     "description": "Sleep often changes before mood does. Learn how insomnia connects to depression and anxiety, when to get help, and what treatment can look like.",
