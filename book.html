@@ -294,6 +294,22 @@ else if(h.indexOf('mailto:')===0)gtag('event','email_click',{link_location:locat
             <option>Transferring care from another provider</option>
             <option>Not sure / other</option>
           </select></div>
+        <div class="full"><label for="bk-heard">How did you hear about us? *</label>
+          <select id="bk-heard" required>
+            <option value="">Choose one</option>
+            <option>Google search</option>
+            <option>Google Maps</option>
+            <option>An online ad</option>
+            <option>My doctor or clinic referred me</option>
+            <option>My therapist or counselor referred me</option>
+            <option>My insurance company</option>
+            <option>Psychology Today</option>
+            <option>Zocdoc</option>
+            <option>Friend or family</option>
+            <option>Social media</option>
+            <option>Other</option>
+          </select></div>
+        <div class="full" id="bk-heard-name-wrap" style="display:none"><label for="bk-heard-name">Who referred you? <span>(optional: name of the clinic or provider)</span></label><input id="bk-heard-name" type="text" maxlength="120" /></div>
         <div><label for="bk-contact">Preferred contact</label><select id="bk-contact" name="entry.1494420768"><option>Phone call</option><option>Text message</option><option>Email</option></select></div>
         <div><label for="bk-time">Best time to reach you <span>(optional)</span></label><input id="bk-time" type="text" name="entry.1997262006" placeholder="e.g. weekday mornings" /></div>
         <div class="full"><label for="bk-note">Anything else we should know? <span>(optional)</span></label><textarea id="bk-note" data-k="Note" rows="3" placeholder="Please don't include detailed medical history here. We'll go over that at your visit."></textarea></div>
@@ -351,7 +367,7 @@ else if(h.indexOf('mailto:')===0)gtag('event','email_click',{link_location:locat
   f.addEventListener('submit', function(e){
     e.preventDefault();
     var err=document.getElementById('bk-error'); err.style.display='none';
-    var need=[['bk-name','full name'],['bk-dob','date of birth'],['bk-phone','phone'],['bk-email','email'],['bk-street','street address'],['bk-city','city'],['bk-zip','ZIP'],['bk-plan','insurance plan'],['bk-reason','what you are looking for']];
+    var need=[['bk-name','full name'],['bk-dob','date of birth'],['bk-phone','phone'],['bk-email','email'],['bk-street','street address'],['bk-city','city'],['bk-zip','ZIP'],['bk-plan','insurance plan'],['bk-reason','what you are looking for'],['bk-heard','how you heard about us']];
     if(plan.value==='Other plan') need.push(['bk-other','plan name']);
     if(plan.value!=='Self-pay (no insurance)') need.push(['bk-member','member ID']);
     var miss=need.filter(function(n){return !v(n[0]);});
@@ -366,6 +382,7 @@ else if(h.indexOf('mailto:')===0)gtag('event','email_click',{link_location:locat
       'Address: '+v('bk-street')+', '+v('bk-city')+', '+(v('bk-state')||'WA')+' '+v('bk-zip'),
       'Visit type: '+visit,
       'Looking for: '+v('bk-reason'),
+      'Heard about us: '+v('bk-heard')+(v('bk-heard-name') ? ' ('+v('bk-heard-name')+')' : ''),
       v('bk-note') ? 'Note: '+v('bk-note') : ''].filter(Boolean).join('\n');
     var btn=f.querySelector('button[type=submit]'); btn.disabled=true; btn.textContent='Sending...';
     var d=mmData(f); d.delete('bk-visit');
@@ -397,6 +414,10 @@ else if(h.indexOf('mailto:')===0)gtag('event','email_click',{link_location:locat
     return d;
   };
 })();
+</script>
+<script>
+(function(){var h=document.getElementById('bk-heard'),w=document.getElementById('bk-heard-name-wrap');if(!h||!w)return;
+h.addEventListener('change',function(){w.style.display=/referred/.test(h.value)?'block':'none';});})();
 </script>
 </body>
 </html>
