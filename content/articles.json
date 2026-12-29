@@ -1,5 +1,23 @@
 [
   {
+    "slug": "telehealth-psychiatry-rural-washington",
+    "title": "Telehealth Psychiatry in Rural Washington: How It Works",
+    "description": "Live far from a psychiatric clinic? How telehealth visits work in rural Washington: what you need, prescriptions, insurance, and when to go in person.",
+    "tag": "Telehealth",
+    "summary": "What telehealth psychiatric care looks like when you live far from a clinic.",
+    "date": "2026-12-29",
+    "read_minutes": 5,
+    "services": [
+      "telehealth",
+      "psychiatric-evaluation",
+      "medication-management",
+      "insurance",
+      "lakewood"
+    ],
+    "reviewed_by": "",
+    "gbp_post": "For many people in rural Washington, the nearest psychiatric provider is hours away. Our new article explains how telehealth visits work from home, what you need for a video appointment, and how prescriptions and follow up visits are handled. Telehealth visits are available for teens and adults anywhere in Washington."
+  },
+  {
     "slug": "switching-psychiatric-providers-without-medication-gap",
     "title": "Switching Psychiatric Providers Without a Medication Gap",
     "description": "Changing psychiatric providers? How to plan the handoff, what to bring, and how to avoid running out of medication between visits.",

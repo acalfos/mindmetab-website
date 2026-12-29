@@ -19,9 +19,9 @@ The weekly automation takes the first unchecked topic, writes it, and checks it 
 - [x] OCD is not just being neat: common types people don't recognize
 - [x] Sleep and mental health: why insomnia is often the first sign
 - [x] Switching psychiatric providers without a gap in medication
+- [x] Telehealth psychiatry in rural Washington: how it works
 
 ## Up next
-- [ ] Telehealth psychiatry in rural Washington: how it works
 - [ ] Adult ADHD and work: when to get evaluated
 - [ ] Antidepressants: what the first six weeks are usually like
 - [ ] Helping a family member with dementia who is agitated at night
